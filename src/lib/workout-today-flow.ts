@@ -97,7 +97,11 @@ export function getNextExerciseAfterSetSave<TExercise extends ExerciseLike>(exer
   return (
     exercises
       .filter((exercise) => exercise.orderIndex > currentExercise.orderIndex && !exercise.isCompleted)
-      .sort((a, b) => a.orderIndex - b.orderIndex)[0] ?? null
+      .sort((a, b) => a.orderIndex - b.orderIndex)[0] ??
+    exercises
+      .filter((exercise) => exercise.id !== currentExercise.id && !exercise.isCompleted)
+      .sort((a, b) => a.orderIndex - b.orderIndex)[0] ??
+    null
   );
 }
 

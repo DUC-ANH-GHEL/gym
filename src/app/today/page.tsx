@@ -9,6 +9,7 @@ import { RestCountdownPill } from "@/components/rest-countdown-pill";
 import { TodayExercisePicker } from "@/components/today-exercise-picker";
 import { TodayExerciseGuideSheet } from "@/components/today-exercise-guide-sheet";
 import { TodayExerciseAction } from "@/components/today-exercise-action";
+import { TodayBusyButton } from "@/components/today-busy-button";
 import { TodayExerciseReviewSheet, type TodayExerciseReview } from "@/components/today-exercise-review-sheet";
 import { LiveSegmentedProgress, LiveSetCount } from "@/components/today-live-progress";
 import { TodayLiveExercise, type LiveExercise, type LiveSetLog } from "@/components/today-live-exercise";
@@ -16,6 +17,7 @@ import { TodayRestScreen } from "@/components/today-rest-screen";
 import { WorkoutRestTimer } from "@/components/workout-rest-timer";
 import {
   completeTodayWorkoutExerciseAction,
+  deferBusyTodayExerciseAction,
   extendTodayRestAction,
   finishWorkoutAction,
   skipTodayRestAction,
@@ -71,6 +73,9 @@ type SearchParams = {
   restTitle?: string;
   restBody?: string;
   restDueAt?: string;
+  busyReason?: string;
+  busyIds?: string;
+  busyNotice?: string;
 };
 
 type ExerciseRow = {
@@ -223,6 +228,10 @@ function toLiveSetLog(setLog: LiveSetLog): LiveSetLog {
 }
 
 function CurrentExerciseCard({
+  busyIds,
+  busyNotice,
+  busyReason,
+  canDeferBusy,
   row,
   exercise,
   nextExercise,
@@ -234,6 +243,10 @@ function CurrentExerciseCard({
   selectedSet,
   setDefaults,
 }: {
+  busyIds?: string;
+  busyNotice?: string;
+  busyReason?: string | null;
+  canDeferBusy: boolean;
   row: ExerciseRow;
   nextExercise: LiveExercise | null;
   restEnabled: boolean;
@@ -298,6 +311,10 @@ function CurrentExerciseCard({
     return (
       <TodayLiveExercise
         key={`${exercise.id}-${selectedSet.id}-${row.completedSets}`}
+        busyAction={deferBusyTodayExerciseAction}
+        busyIds={busyIds}
+        busyReason={busyReason}
+        canDeferBusy={canDeferBusy}
         completeAction={completeTodayWorkoutExerciseAction}
         exercises={[
           {
@@ -321,6 +338,7 @@ function CurrentExerciseCard({
         saveAction={saveTodayWorkoutSetAction}
         serverRestDueAtMs={restLock?.dueAtMs ?? null}
         startAction={startTodayWorkoutExerciseAction}
+        workoutDayExerciseId={row.workoutDayExerciseId}
       />
     );
   }
@@ -334,7 +352,7 @@ function CurrentExerciseCard({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-1.5">
-        <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-black leading-4 text-[#C8F31D]">
               {row.isCompleted ? TEXT.completedExercise : row.isStarted ? TEXT.active : TEXT.nextExercise}
@@ -343,7 +361,24 @@ function CurrentExerciseCard({
             <p className="break-words text-[13px] font-semibold leading-4 text-[#D1D5DB]">{row.muscleGroup || TEXT.noMuscleGroup}</p>
             {lastHint ? <p className="mt-0.5 break-words text-[12px] font-black leading-4 text-[#C8F31D]">{lastHint}</p> : null}
           </div>
+          {canDeferBusy ? (
+            <TodayBusyButton
+              action={deferBusyTodayExerciseAction}
+              exerciseLogId={row.exerciseLogId}
+              workoutDayExerciseId={row.workoutDayExerciseId}
+              busyIds={busyIds}
+            />
+          ) : null}
         </div>
+        {busyReason ? (
+          <p className="rounded-[12px] border border-[#F59E0B]/35 bg-[#2A1F08]/80 px-2.5 py-1.5 text-[11px] font-bold leading-4 text-[#FDE68A]">
+            {busyReason}
+          </p>
+        ) : busyNotice === "last" ? (
+          <p className="rounded-[12px] border border-[#2A2F36] bg-[#0A0B0D] px-2.5 py-1.5 text-[11px] font-bold leading-4 text-[#B6BBC4]">
+            Đây là bài chưa tập cuối cùng của buổi hôm nay.
+          </p>
+        ) : null}
 
           <>
             {setProgressSummary}
@@ -531,36 +566,79 @@ async function getTodayPageData(params: SearchParams) {
     : todayLabel(todayDayOfWeek, workoutDay?.title || dayLabel(todayDayOfWeek));
   const isRestDay = Boolean(workoutDay?.isRestDay);
 
-  const rows: ExerciseRow[] =
-    workoutDay?.exercises.map((entry, index) => {
-      const exerciseLog =
-        todayLog?.exerciseLogs.find((log) => log.catalogItemId === entry.catalogItemId && log.orderIndex === index) ?? null;
-      const completedSets = exerciseLog?.setLogs.filter((setLog) => setLog.isCompleted).length ?? 0;
-      const setCount = exerciseLog?.setLogs.length ?? entry.sets.length;
-      const targetReps = (exerciseLog?.setLogs ?? entry.sets).map((setItem) => setItem.targetReps);
-      const isStarted = Boolean(exerciseLog?.startedAt || completedSets > 0);
-      const isCompleted = setCount > 0 && completedSets === setCount;
-
-      return {
+  const rows: ExerciseRow[] = (() => {
+    const dayExercises = workoutDay?.exercises ?? [];
+    if (!todayLog || todayLog.exerciseLogs.length === 0) {
+      return dayExercises.map((entry) => ({
         workoutDayExerciseId: entry.id,
-        exerciseLogId: exerciseLog?.id ?? null,
+        exerciseLogId: null,
         name: entry.catalogItem.name,
         muscleGroup: entry.catalogItem.muscleGroup,
         imageUrl: entry.catalogItem.imageUrl,
         animationUrl: entry.catalogItem.animationUrl,
         note: entry.catalogItem.note,
         currentWeightKg: entry.catalogItem.defaultWeightKg,
+        setCount: entry.sets.length,
+        targetReps: entry.sets.map((setItem) => setItem.targetReps),
+        completedSets: 0,
+        isStarted: false,
+        isCompleted: false,
+      }));
+    }
+
+    const unusedDayExercises = [...dayExercises];
+    const logRows: ExerciseRow[] = todayLog.exerciseLogs.map((exerciseLog) => {
+      const matchIdx = unusedDayExercises.findIndex((entry) => entry.catalogItemId === exerciseLog.catalogItemId);
+      const matchedDayExercise = matchIdx >= 0 ? unusedDayExercises.splice(matchIdx, 1)[0] : null;
+      const completedSets = exerciseLog.setLogs.filter((setLog) => setLog.isCompleted).length;
+      const setCount = exerciseLog.setLogs.length;
+      const targetReps = exerciseLog.setLogs.map((setItem) => setItem.targetReps);
+      const isStarted = Boolean(exerciseLog.startedAt || completedSets > 0);
+      const isCompleted = setCount > 0 && completedSets === setCount;
+
+      return {
+        workoutDayExerciseId: matchedDayExercise?.id ?? exerciseLog.id,
+        exerciseLogId: exerciseLog.id,
+        name: matchedDayExercise?.catalogItem.name ?? exerciseLog.exerciseName,
+        muscleGroup: matchedDayExercise?.catalogItem.muscleGroup ?? exerciseLog.muscleGroup,
+        imageUrl: matchedDayExercise?.catalogItem.imageUrl ?? exerciseLog.imageUrl,
+        animationUrl: matchedDayExercise?.catalogItem.animationUrl ?? exerciseLog.animationUrl,
+        note: matchedDayExercise?.catalogItem.note ?? null,
+        currentWeightKg: matchedDayExercise?.catalogItem.defaultWeightKg ?? null,
         setCount,
         targetReps,
         completedSets,
         isStarted,
         isCompleted,
       };
-    }) ?? [];
+    });
+
+    for (const remainingEntry of unusedDayExercises) {
+      logRows.push({
+        workoutDayExerciseId: remainingEntry.id,
+        exerciseLogId: null,
+        name: remainingEntry.catalogItem.name,
+        muscleGroup: remainingEntry.catalogItem.muscleGroup,
+        imageUrl: remainingEntry.catalogItem.imageUrl,
+        animationUrl: remainingEntry.catalogItem.animationUrl,
+        note: remainingEntry.catalogItem.note,
+        currentWeightKg: remainingEntry.catalogItem.defaultWeightKg,
+        setCount: remainingEntry.sets.length,
+        targetReps: remainingEntry.sets.map((setItem) => setItem.targetReps),
+        completedSets: 0,
+        isStarted: false,
+        isCompleted: false,
+      });
+    }
+
+    return logRows;
+  })();
 
   const totalSets = rows.reduce((sum, row) => sum + row.setCount, 0);
   const completedSets = rows.reduce((sum, row) => sum + row.completedSets, 0);
+  const unfinishedCount = rows.filter((row) => !row.isCompleted).length;
   const activeRow = getCurrentExerciseRow(rows, params.exercise);
+  const canDeferBusy = Boolean(activeRow && !activeRow.isCompleted && unfinishedCount > 1);
   const activeExerciseId = params.exercise ?? activeRow?.exerciseLogId ?? null;
   const activeExercise = activeExerciseId ? todayLog?.exerciseLogs.find((exercise) => exercise.id === activeExerciseId) ?? null : null;
   // The exercise that follows the active one, loaded up front so finishing the current one can show it at once.
@@ -644,6 +722,7 @@ async function getTodayPageData(params: SearchParams) {
   return {
     activeExerciseWithHistory,
     activeRow,
+    canDeferBusy,
     completedSets,
     displayName,
     gymFeeDue,
@@ -667,6 +746,7 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
   const {
     activeExerciseWithHistory,
     activeRow,
+    canDeferBusy,
     completedSets,
     displayName,
     gymFeeDue,
@@ -744,6 +824,10 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
 
           {activeRow ? (
             <CurrentExerciseCard
+              busyIds={params.busyIds}
+              busyNotice={params.busyNotice}
+              busyReason={params.busyReason}
+              canDeferBusy={canDeferBusy}
               row={activeRow}
               exercise={activeExerciseWithHistory}
               nextExercise={nextLiveExercise}

@@ -103,6 +103,14 @@ export async function ensureTodayWorkoutLog(
       return { log: existingToday, created: false, timezone: actualTimeZone };
     }
 
+    // Preserve in-session order changes (e.g. "Máy bận") when the exact same set of exercises is already present.
+    if (
+      syncPlan.createRows.length === 0 &&
+      existingToday.exerciseLogs.length === workoutDay.exercises.length
+    ) {
+      return { log: existingToday, created: false, timezone: actualTimeZone };
+    }
+
     await prisma.$transaction([
       ...syncPlan.updateRows.map((row) => prisma.workoutExerciseLog.update({ where: { id: row.id }, data: { orderIndex: row.orderIndex } })),
       ...syncPlan.createRows.map((row) =>

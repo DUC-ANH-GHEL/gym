@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExerciseMediaPreview } from "@/components/exercise-media-preview";
 import { InstantRestBar } from "@/components/instant-rest-bar";
+import { TodayBusyButton } from "@/components/today-busy-button";
 import { TodayCompleteExercise } from "@/components/today-complete-exercise";
 import { TodayExerciseGuideSheet } from "@/components/today-exercise-guide-sheet";
 import { TodayExercisePicker, type TodayExercisePickerRow } from "@/components/today-exercise-picker";
@@ -58,6 +59,10 @@ function completeSets(sets: LiveSetLog[], weightKg: number | null) {
 // set or the next exercise at once while the server saves in the background. The page re-keys this component
 // when the server answers, which swaps the guess for the real data.
 export function TodayLiveExercise({
+  busyAction,
+  busyIds,
+  busyReason,
+  canDeferBusy = false,
   completeAction,
   exercises,
   initialSelectedSetId,
@@ -66,7 +71,12 @@ export function TodayLiveExercise({
   saveAction,
   serverRestDueAtMs,
   startAction,
+  workoutDayExerciseId,
 }: {
+  busyAction?: (formData: FormData) => Promise<void>;
+  busyIds?: string;
+  busyReason?: string | null;
+  canDeferBusy?: boolean;
   completeAction: (formData: FormData) => Promise<void>;
   exercises: LiveExercise[];
   initialSelectedSetId: string;
@@ -75,6 +85,7 @@ export function TodayLiveExercise({
   saveAction: (formData: FormData) => Promise<void>;
   serverRestDueAtMs: number | null;
   startAction: (formData: FormData) => Promise<WorkoutNavigationResult>;
+  workoutDayExerciseId?: string;
 }) {
   const router = useRouter();
   const [activeIndex, setActiveIndex] = useState(0);
@@ -190,14 +201,28 @@ export function TodayLiveExercise({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-1.5">
-        <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-black leading-4 text-[#C8F31D]">{TEXT.active}</p>
             <h2 className="break-words text-[20px] font-black leading-[1.02] text-[#F9FAFB]">{exercise.name}</h2>
             <p className="break-words text-[13px] font-semibold leading-4 text-[#D1D5DB]">{exercise.muscleGroup || TEXT.noMuscleGroup}</p>
             {lastHint ? <p className="mt-0.5 break-words text-[12px] font-black leading-4 text-[#C8F31D]">{lastHint}</p> : null}
           </div>
+          {canDeferBusy && busyAction && activeIndex === 0 ? (
+            <TodayBusyButton
+              action={busyAction}
+              exerciseLogId={exercise.id}
+              workoutDayExerciseId={workoutDayExerciseId}
+              busyIds={busyIds}
+            />
+          ) : null}
         </div>
+
+        {busyReason && activeIndex === 0 ? (
+          <p className="rounded-[12px] border border-[#F59E0B]/35 bg-[#2A1F08]/80 px-2.5 py-1.5 text-[11px] font-bold leading-4 text-[#FDE68A]">
+            {busyReason}
+          </p>
+        ) : null}
 
         <TodaySetControls
           key={current.id}

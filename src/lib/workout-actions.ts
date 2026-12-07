@@ -10,6 +10,8 @@ import { getRestReminderPlan } from "@/lib/workout-rest";
 import { scheduleWorkoutRestReminder } from "@/lib/workout-qstash";
 import { getNextExerciseAfterSetSave, getNextSetToFill } from "@/lib/workout-today-flow";
 import { clampWorkoutWeightKg } from "@/lib/workout-set-entry";
+import { resolveExerciseClassification } from "@/lib/exercise-classification";
+import { planBusyExerciseDeferral } from "@/lib/today-busy-deferral";
 
 // lastError doubles as a diagnostic trail: "qstash_scheduled:<id>" means QStash accepted the
 // message, so a reminder that stays unsent after that failed at delivery, not at scheduling.
@@ -73,6 +75,7 @@ async function startWorkoutExercise(formData: FormData): Promise<WorkoutNavigati
   const user = await requireUser();
   const timezone = user.gymProfile?.timezone || "Asia/Bangkok";
   const workoutDayExerciseId = String(formData.get("workoutDayExerciseId") || "");
+  const requestedExerciseLogId = String(formData.get("exerciseLogId") || "");
   const now = new Date();
   const { dayOfWeek: todayDayOfWeek } = await getEffectiveTrainingDay(user.id, now, timezone);
 
@@ -100,17 +103,18 @@ async function startWorkoutExercise(formData: FormData): Promise<WorkoutNavigati
     return { nextUrl: "/today" };
   }
 
-  const selectedIndex = workoutDay.exercises.findIndex((exercise) => exercise.id === workoutDayExerciseId);
-  const selectedExercise = selectedIndex >= 0 ? workoutDay.exercises[selectedIndex] : null;
+  const selectedExercise = workoutDay.exercises.find((exercise) => exercise.id === workoutDayExerciseId) ?? null;
 
-  if (!selectedExercise) {
+  if (!selectedExercise && !requestedExerciseLogId) {
     return { nextUrl: "/today" };
   }
 
   const { log } = await ensureTodayWorkoutLog(prisma, user.id, timezone, { now, workoutDay, dayOfWeek: todayDayOfWeek });
-  const exerciseLog = log.exerciseLogs.find(
-    (exercise) => exercise.catalogItemId === selectedExercise.catalogItemId && exercise.orderIndex === selectedIndex,
-  );
+  const exerciseLog =
+    (requestedExerciseLogId ? log.exerciseLogs.find((exercise) => exercise.id === requestedExerciseLogId) : null) ??
+    (selectedExercise
+      ? log.exerciseLogs.find((exercise) => exercise.catalogItemId === selectedExercise.catalogItemId)
+      : null);
 
   if (!exerciseLog) {
     return { nextUrl: "/today" };
@@ -474,4 +478,153 @@ export async function finishWorkoutAction(formData: FormData) {
   });
 
   redirect("/history");
+}
+
+export async function deferBusyTodayExerciseAction(formData: FormData): Promise<void> {
+  const user = await requireUser();
+  const timezone = user.gymProfile?.timezone || "Asia/Bangkok";
+  const now = new Date();
+  const requestedExerciseLogId = String(formData.get("exerciseLogId") || "").trim();
+  const workoutDayExerciseId = String(formData.get("workoutDayExerciseId") || "").trim();
+  const rawBusyIds = String(formData.get("busyIds") || "");
+  const recentlyBusyIds = rawBusyIds
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+  const [restRedirectUrl, effectiveDay] = await Promise.all([
+    getRestRedirectUrl(user.id),
+    getEffectiveTrainingDay(user.id, now, timezone),
+  ]);
+
+  if (restRedirectUrl) {
+    redirect(restRedirectUrl);
+  }
+
+  const workoutDay = await prisma.workoutDay.findUnique({
+    where: { userId_dayOfWeek: { userId: user.id, dayOfWeek: effectiveDay.dayOfWeek } },
+    include: {
+      exercises: {
+        orderBy: { orderIndex: "asc" },
+        include: {
+          catalogItem: true,
+          sets: { orderBy: { setIndex: "asc" } },
+        },
+      },
+    },
+  });
+
+  if (!workoutDay || workoutDay.isRestDay || workoutDay.exercises.length <= 1) {
+    redirect("/today");
+  }
+
+  const { log } = await ensureTodayWorkoutLog(prisma, user.id, timezone, {
+    now,
+    workoutDay,
+    dayOfWeek: effectiveDay.dayOfWeek,
+  });
+
+  const fullExerciseLogs = await prisma.workoutExerciseLog.findMany({
+    where: { workoutLogId: log.id },
+    orderBy: { orderIndex: "asc" },
+    include: {
+      catalogItem: {
+        select: {
+          slug: true,
+          name: true,
+          muscleGroup: true,
+          movementPattern: true,
+          exerciseTier: true,
+          equipment: true,
+        },
+      },
+      setLogs: {
+        select: { isCompleted: true },
+      },
+    },
+  });
+
+  const targetDayExercise = workoutDay.exercises.find((e) => e.id === workoutDayExerciseId) ?? null;
+  const busyExerciseLog =
+    (requestedExerciseLogId ? fullExerciseLogs.find((e) => e.id === requestedExerciseLogId) : null) ??
+    (targetDayExercise ? fullExerciseLogs.find((e) => e.catalogItemId === targetDayExercise.catalogItemId) : null) ??
+    null;
+
+  if (!busyExerciseLog) {
+    redirect("/today");
+  }
+
+  const sessionNodes = fullExerciseLogs.map((entry) => {
+    const cls = resolveExerciseClassification({
+      slug: entry.catalogItem?.slug ?? null,
+      name: entry.catalogItem?.name ?? entry.exerciseName,
+      muscleGroup: entry.catalogItem?.muscleGroup ?? entry.muscleGroup,
+      movementPattern: entry.catalogItem?.movementPattern ?? null,
+      exerciseTier: entry.catalogItem?.exerciseTier ?? null,
+      equipment: entry.catalogItem?.equipment ?? null,
+    });
+    const completedSets = entry.setLogs.filter((s) => s.isCompleted).length;
+    const isCompleted = entry.isCompleted || (entry.setLogs.length > 0 && completedSets === entry.setLogs.length);
+
+    return {
+      id: entry.id,
+      catalogItemId: entry.catalogItemId,
+      name: entry.exerciseName,
+      muscleGroup: entry.muscleGroup,
+      movementPattern: cls.movementPattern,
+      exerciseTier: cls.exerciseTier,
+      equipment: cls.equipment,
+      orderIndex: entry.orderIndex,
+      isCompleted,
+      completedSets,
+    };
+  });
+
+  const plan = planBusyExerciseDeferral({
+    exercises: sessionNodes,
+    busyExerciseId: busyExerciseLog.id,
+    recentlyBusyIds,
+  });
+
+  if (!plan) {
+    redirect(`/today?exercise=${busyExerciseLog.id}&busyNotice=last`);
+  }
+
+  const busyCompletedSets = busyExerciseLog.setLogs.filter((s) => s.isCompleted).length;
+  const chosenLog = fullExerciseLogs.find((e) => e.id === plan.chosenExercise.id);
+  const startedAtNow = new Date();
+
+  await prisma.$transaction([
+    ...plan.reorderedIds.map((id, orderIndex) =>
+      prisma.workoutExerciseLog.update({
+        where: { id },
+        data: { orderIndex },
+      }),
+    ),
+    ...(chosenLog && !chosenLog.startedAt
+      ? [
+          prisma.workoutExerciseLog.update({
+            where: { id: chosenLog.id },
+            data: { startedAt: startedAtNow },
+          }),
+        ]
+      : []),
+    ...(busyCompletedSets === 0 && busyExerciseLog.startedAt
+      ? [
+          prisma.workoutExerciseLog.update({
+            where: { id: busyExerciseLog.id },
+            data: { startedAt: null },
+          }),
+        ]
+      : []),
+  ]);
+
+  const nextBusyIds = Array.from(new Set([...recentlyBusyIds, busyExerciseLog.id])).slice(-5).join(",");
+  const params = new URLSearchParams({
+    exercise: plan.chosenExercise.id,
+    busyReason: plan.reason,
+    busyIds: nextBusyIds,
+  });
+
+  redirect(`/today?${params.toString()}`);
 }
