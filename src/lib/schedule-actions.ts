@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
+import { getIsoWeekKeyInTimeZone } from "@/lib/date";
 import { buildDefaultPlanSets } from "@/lib/workout";
 import { getWorkoutTemplateForScheduleSync, syncWorkoutTemplateToUserSchedule } from "@/lib/workout-template-sync";
 import { workoutDaySchema, workoutSetSchema } from "@/lib/validators";
@@ -35,6 +36,13 @@ export async function applyWorkoutTemplateAction(formData: FormData): Promise<vo
   }
 
   await prisma.$transaction((tx) => syncWorkoutTemplateToUserSchedule(tx, user.id, template), { timeout: 30_000 });
+
+  const timezone = user.gymProfile?.timezone || "Asia/Bangkok";
+  const currentWeekKey = getIsoWeekKeyInTimeZone(new Date(), timezone);
+  await prisma.userRotationConfig.updateMany({
+    where: { userId: user.id },
+    data: { currentWeekKey },
+  });
 
   revalidatePath("/schedule");
   revalidatePath("/today");

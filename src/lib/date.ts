@@ -77,3 +77,65 @@ export function dayLabel(dayOfWeek: number): string {
 export function todayLabel(dayOfWeek: number, title: string): string {
   return `${dayLabel(dayOfWeek)} - ${title}`;
 }
+
+export function getIsoWeekKeyFromDateKey(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  const isoDay = utcDate.getUTCDay() || 7;
+  utcDate.setUTCDate(utcDate.getUTCDate() + 4 - isoDay);
+  const isoYear = utcDate.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+  const weekNumber = Math.ceil(((utcDate.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${isoYear}-W${String(weekNumber).padStart(2, "0")}`;
+}
+
+export function getIsoWeekKeyInTimeZone(date: Date, timeZone: string): string {
+  return getIsoWeekKeyFromDateKey(getDateKeyInTimeZone(date, timeZone));
+}
+
+function getIsoWeekMondayUtc(weekKey: string): Date | null {
+  const match = weekKey.match(/^(\d{4})-W(\d{2})$/);
+  if (!match) {
+    return null;
+  }
+
+  const isoYear = Number(match[1]);
+  const weekNumber = Number(match[2]);
+  if (!Number.isInteger(isoYear) || !Number.isInteger(weekNumber) || weekNumber < 1 || weekNumber > 53) {
+    return null;
+  }
+
+  const jan4 = new Date(Date.UTC(isoYear, 0, 4));
+  const jan4IsoDay = jan4.getUTCDay() || 7;
+  const week1Monday = new Date(jan4.getTime());
+  week1Monday.setUTCDate(jan4.getUTCDate() - (jan4IsoDay - 1));
+  week1Monday.setUTCDate(week1Monday.getUTCDate() + (weekNumber - 1) * 7);
+  return week1Monday;
+}
+
+export function shiftIsoWeekKey(weekKey: string, deltaWeeks: number): string {
+  const monday = getIsoWeekMondayUtc(weekKey);
+  if (!monday) {
+    return weekKey;
+  }
+
+  monday.setUTCDate(monday.getUTCDate() + deltaWeeks * 7);
+  return getIsoWeekKeyFromDateKey(monday.toISOString().slice(0, 10));
+}
+
+export function getNextIsoWeekKey(weekKey: string): string {
+  return shiftIsoWeekKey(weekKey, 1);
+}
+
+export function getPreviousIsoWeekKey(weekKey: string): string {
+  return shiftIsoWeekKey(weekKey, -1);
+}
+
+export function formatIsoWeekLabel(weekKey: string): string {
+  const match = weekKey.match(/^(\d{4})-W(\d{2})$/);
+  if (!match) {
+    return weekKey;
+  }
+
+  return `Tuần ${Number(match[2])}/${match[1]}`;
+}

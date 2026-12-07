@@ -6,7 +6,17 @@ import { resetTodayScheduleAction, trainScheduleDayTodayAction } from "@/lib/day
 import { AppButton, AppInput, PendingButton } from "@/components/ui";
 import { AppShell } from "@/components/app-shell";
 import { CatalogPickerPanel } from "@/components/catalog-picker-panel";
+import { EquivalentExerciseSwap } from "@/components/equivalent-exercise-swap";
+import { formatIsoWeekLabel, getIsoWeekKeyInTimeZone } from "@/lib/date";
+import {
+  getExerciseTierLabel,
+  getMovementPatternLabel,
+  resolveExerciseClassification,
+} from "@/lib/exercise-classification";
+import { suggestSwapOptionsForExercise } from "@/lib/schedule-rotation-engine";
 import { buildScheduleSummary, getFriendlyWorkoutTitle } from "@/lib/schedule-summary";
+import { rerollCurrentWeekScheduleAction, swapScheduleExerciseAction } from "@/lib/user-plan-actions";
+import { ensureAutoWeeklySchedule, getClassifiedActiveCatalog } from "@/lib/user-plans";
 import {
   addCatalogItemToDayAction,
   moveWorkoutDayExerciseAction,
@@ -18,6 +28,15 @@ type SearchParams = {
   day?: string | string[];
   error?: string | string[];
   applied?: string | string[];
+  rerolled?: string | string[];
+  swapped?: string | string[];
+};
+
+const ROTATION_MODE_LABELS: Record<string, string> = {
+  STATIC: "Cố định (Tắt xoay)",
+  PLAN_ROTATION: "Luân phiên nhiều lịch",
+  EXERCISE_ROTATION: "Xoay bài chuẩn sinh cơ học",
+  HYBRID: "Kết hợp: Đa lịch + Xoay bài",
 };
 
 const DAY_LABELS: Record<number, string> = {
@@ -63,7 +82,11 @@ function getSetLabel(sets: { targetReps: number | null }[]) {
 export default async function SchedulePage({ searchParams }: { searchParams?: Promise<SearchParams> }) {
   const params = (await searchParams) ?? {};
   const user = await requireUser();
-  const [workoutDays, catalogItems, profile] = await Promise.all([
+  const timezone = user.gymProfile?.timezone || "Asia/Bangkok";
+  const now = new Date();
+  await ensureAutoWeeklySchedule(user.id, now, timezone);
+
+  const [workoutDays, catalogItems, classifiedCatalog, profile, rotationConfig, userPlansCount] = await Promise.all([
     prisma.workoutDay.findMany({
       where: { userId: user.id },
       orderBy: { dayOfWeek: "asc" },
@@ -81,17 +104,23 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    getClassifiedActiveCatalog(),
     prisma.gymProfile.findUnique({
       where: { userId: user.id },
       include: { appliedWorkoutTemplate: true },
     }),
+    prisma.userRotationConfig.findUnique({
+      where: { userId: user.id },
+      select: { mode: true, currentWeekKey: true },
+    }),
+    prisma.userWorkoutPlan.count({ where: { userId: user.id } }),
   ]);
 
-  const timezone = profile?.timezone || "Asia/Bangkok";
-  const { actualDayOfWeek, dayOfWeek: todayDayOfWeek, isOverride } = await getEffectiveTrainingDay(user.id, new Date(), timezone);
+  const currentWeekKey = getIsoWeekKeyInTimeZone(now, timezone);
+  const { actualDayOfWeek, dayOfWeek: todayDayOfWeek, isOverride } = await getEffectiveTrainingDay(user.id, now, timezone);
   const selectedDayOfWeek = getSelectedDayOfWeek(params, todayDayOfWeek);
   const errorParam = getFirstParam(params.error);
-  const yesterdayOverride = await getYesterdayOverride(user.id, new Date(), timezone);
+  const yesterdayOverride = await getYesterdayOverride(user.id, now, timezone);
   const yesterdayNote = yesterdayOverride
     ? `Hôm qua (${DAY_LABELS[yesterdayOverride.actualDayOfWeek]}) bạn đã tập lịch của ${DAY_LABELS[yesterdayOverride.sourceDayOfWeek]}.`
     : null;
@@ -100,6 +129,9 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
   const todayDay = workoutDays.find((day) => day.dayOfWeek === todayDayOfWeek) ?? selectedDay;
   const todayTitle = todayDay ? getFriendlyWorkoutTitle(todayDay.title) : "Chưa có lịch";
   const selectedDayTitle = selectedDay ? getFriendlyWorkoutTitle(selectedDay.title) : "";
+  const weekCatalogItemIds = new Set(workoutDays.flatMap((d) => d.exercises.map((e) => e.catalogItemId)));
+  const selectedDayCatalogItemIds = new Set(selectedDay?.exercises.map((e) => e.catalogItemId) ?? []);
+  const activeMode = rotationConfig?.mode ?? "STATIC";
 
   return (
     <AppShell>
@@ -124,6 +156,18 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
         {getFirstParam(params.applied) === "1" ? (
           <p className="rounded-[16px] border border-[#C8F31D]/40 bg-[#183421] px-4 py-3 text-[14px] font-bold leading-5 text-[#D1FAE5]">
             Đã đổi mẫu{profile?.appliedWorkoutTemplate ? `: ${profile.appliedWorkoutTemplate.name}` : ""}. Lịch tuần đã được cập nhật.
+          </p>
+        ) : null}
+
+        {getFirstParam(params.rerolled) === "1" ? (
+          <p className="rounded-[16px] border border-[#C8F31D]/40 bg-[#183421] px-4 py-3 text-[14px] font-bold leading-5 text-[#D1FAE5]">
+            Đã xáo phương án mới cho tuần này (buổi đã tập dở hôm nay được giữ nguyên).
+          </p>
+        ) : null}
+
+        {getFirstParam(params.swapped) === "1" ? (
+          <p className="rounded-[16px] border border-[#C8F31D]/40 bg-[#183421] px-4 py-3 text-[14px] font-bold leading-5 text-[#D1FAE5]">
+            Đã đổi sang bài tập tương đương và cập nhật mức tạ gợi ý của bài mới.
           </p>
         ) : null}
 
@@ -178,18 +222,53 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
           </Link>
         </section>
 
-        <Link
-          href="/schedule/templates"
-          className="flex items-center justify-between gap-3 rounded-[18px] border border-[#1F2329] bg-[#14161A] px-4 py-3 active:scale-[0.99]"
-        >
-          <span className="min-w-0">
-            <span className="block text-[12px] font-bold text-[#8B919B]">Mẫu đang dùng</span>
-            <span className="block truncate text-[15px] font-black text-[#F4F5F7]">
-              {profile?.appliedWorkoutTemplate?.name ?? "Lịch tự tạo"}
+        <div className="space-y-2">
+          <div className="rounded-[18px] border border-[#1F2329] bg-[#14161A] p-4">
+            <div className="flex items-start justify-between gap-3">
+              <Link href="/schedule/plans" className="min-w-0 flex-1">
+                <span className="block text-[12px] font-bold text-[#C8F31D]">
+                  {formatIsoWeekLabel(currentWeekKey)} · {ROTATION_MODE_LABELS[activeMode] ?? activeMode}
+                </span>
+                <span className="mt-0.5 block truncate text-[15px] font-black text-[#F4F5F7]">
+                  Bộ lịch xoay vòng ({userPlansCount} lịch đã nạp)
+                </span>
+                <span className="mt-0.5 block text-[12px] text-[#8B919B]">
+                  Chống trùng T4–T7 & tránh lặp tuần trước
+                </span>
+              </Link>
+              <Link
+                href="/schedule/plans"
+                className="shrink-0 rounded-[12px] bg-[#182433] px-3 py-2 text-[12px] font-black text-[#DBEAFE]"
+              >
+                Quản lý →
+              </Link>
+            </div>
+            {activeMode !== "STATIC" && userPlansCount > 0 ? (
+              <form action={rerollCurrentWeekScheduleAction} className="mt-3 border-t border-white/5 pt-3">
+                <input type="hidden" name="returnTo" value="/schedule" />
+                <PendingButton
+                  className="min-h-[40px] w-full rounded-[12px] border border-[#C8F31D]/35 bg-[#183421] px-3 text-[13px] font-black text-[#C8F31D] active:scale-[0.99]"
+                  pendingLabel="Đang xáo tuần..."
+                >
+                  Xáo phương án khác cho tuần này
+                </PendingButton>
+              </form>
+            ) : null}
+          </div>
+
+          <Link
+            href="/schedule/templates"
+            className="flex items-center justify-between gap-3 rounded-[18px] border border-[#1F2329] bg-[#14161A] px-4 py-3 active:scale-[0.99]"
+          >
+            <span className="min-w-0">
+              <span className="block text-[12px] font-bold text-[#8B919B]">Mẫu đang dùng</span>
+              <span className="block truncate text-[15px] font-black text-[#F4F5F7]">
+                {profile?.appliedWorkoutTemplate?.name ?? "Lịch tự tạo"}
+              </span>
             </span>
-          </span>
-          <span className="shrink-0 text-[13px] font-black text-[#C8F31D]">Đổi mẫu →</span>
-        </Link>
+            <span className="shrink-0 text-[13px] font-black text-[#C8F31D]">Đổi / nạp mẫu →</span>
+          </Link>
+        </div>
 
         <section className="space-y-3">
           <h2 className="text-[18px] font-black tracking-[-0.02em] text-[#F4F5F7]">Tuần của tôi</h2>
@@ -243,6 +322,10 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
               <p className="border-b border-white/5 px-4 py-3 text-[13px] font-bold leading-5 text-[#FCA5A5]">
                 Hôm nay bạn đã tập xong ít nhất một set nên không đổi sang lịch khác được.
               </p>
+            ) : errorParam === "exercise-started" ? (
+              <p className="border-b border-white/5 px-4 py-3 text-[13px] font-bold leading-5 text-[#FCA5A5]">
+                Bài này hôm nay bạn đã log ít nhất một set nên không đổi sang bài khác được.
+              </p>
             ) : null}
 
             {!selectedDay.isRestDay && selectedDay.exercises.length > 0 && selectedDay.dayOfWeek !== todayDayOfWeek ? (
@@ -260,27 +343,45 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
 
             {selectedDay.exercises.length > 0 ? (
               <div>
-                {selectedDay.exercises.slice(0, 5).map((entry, exerciseIndex) => (
-                  <div key={entry.id} className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-3 border-b border-white/5 px-4 py-3 last:border-b-0">
-                    <div className="grid h-[34px] w-[34px] place-items-center rounded-[13px] bg-[#203147] text-[13px] font-black text-[#BFDBFE]">
-                      {exerciseIndex + 1}
+                {selectedDay.exercises.map((entry, exerciseIndex) => {
+                  const classification = resolveExerciseClassification(entry.catalogItem);
+                  const suggestions = suggestSwapOptionsForExercise({
+                    currentCatalogItemId: entry.catalogItemId,
+                    dayCatalogItemIds: selectedDayCatalogItemIds,
+                    weekCatalogItemIds,
+                    catalog: classifiedCatalog,
+                  });
+
+                  return (
+                    <div key={entry.id} className="border-b border-white/5 px-4 py-3 last:border-b-0">
+                      <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-3">
+                        <div className="grid h-[34px] w-[34px] place-items-center rounded-[13px] bg-[#203147] text-[13px] font-black text-[#BFDBFE]">
+                          {exerciseIndex + 1}
+                        </div>
+                        <div className="min-w-0">
+                          <b className="block truncate text-[15px] leading-tight text-[#F4F5F7]">{entry.catalogItem.name}</b>
+                          <span className="mt-1 block truncate text-[12px] text-[#B6BBC4]">
+                            {entry.catalogItem.muscleGroup || "Chưa có nhóm cơ"} · nghỉ 120 giây
+                          </span>
+                        </div>
+                        <span className="shrink-0 rounded-full border border-[#C8F31D]/20 bg-[#C8F31D]/12 px-2.5 py-1.5 text-[12px] font-black text-[#D1FAE5]">
+                          {getSetLabel(entry.sets)}
+                        </span>
+                      </div>
+
+                      <div className="pl-[46px]">
+                        <EquivalentExerciseSwap
+                          workoutDayExerciseId={entry.id}
+                          exerciseName={entry.catalogItem.name}
+                          patternLabel={getMovementPatternLabel(classification.movementPattern)}
+                          tierLabel={getExerciseTierLabel(classification.exerciseTier)}
+                          suggestions={suggestions}
+                          swapAction={swapScheduleExerciseAction}
+                        />
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <b className="block truncate text-[15px] leading-tight text-[#F4F5F7]">{entry.catalogItem.name}</b>
-                      <span className="mt-1 block truncate text-[12px] text-[#B6BBC4]">
-                        {entry.catalogItem.muscleGroup || "Chưa có nhóm cơ"} · nghỉ 120 giây
-                      </span>
-                    </div>
-                    <span className="shrink-0 rounded-full border border-[#C8F31D]/20 bg-[#C8F31D]/12 px-2.5 py-1.5 text-[12px] font-black text-[#D1FAE5]">
-                      {getSetLabel(entry.sets)}
-                    </span>
-                  </div>
-                ))}
-                {selectedDay.exercises.length > 5 ? (
-                  <p className="border-t border-white/5 px-4 py-3 text-[13px] font-bold text-[#B6BBC4]">
-                    Còn {selectedDay.exercises.length - 5} bài khác trong buổi này.
-                  </p>
-                ) : null}
+                  );
+                })}
               </div>
             ) : (
               <div className="px-4 py-5">

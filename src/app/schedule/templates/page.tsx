@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { ApplyTemplateButton } from "@/components/apply-template-button";
+import { PendingButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { applyWorkoutTemplateAction } from "@/lib/schedule-actions";
 import { getFriendlyWorkoutTitle } from "@/lib/schedule-summary";
+import { addTemplateToUserPlansAction } from "@/lib/user-plan-actions";
 
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 const SHORT_DAY_NAMES: Record<number, string> = { 0: "CN", 1: "T2", 2: "T3", 3: "T4", 4: "T5", 5: "T6", 6: "T7" };
@@ -36,12 +38,17 @@ export default async function ScheduleTemplatesPage() {
     <AppShell>
       <div className="space-y-4">
         <header className="space-y-2">
-          <Link href="/schedule" className="inline-flex min-h-[36px] items-center text-[13px] font-black text-[#C8F31D]">
-            ← Lịch tập
-          </Link>
+          <div className="flex items-center justify-between gap-2">
+            <Link href="/schedule" className="inline-flex min-h-[36px] items-center text-[13px] font-black text-[#C8F31D]">
+              ← Lịch tập
+            </Link>
+            <Link href="/schedule/plans" className="inline-flex min-h-[36px] items-center text-[13px] font-black text-[#BFDBFE]">
+              Bộ lịch xoay vòng →
+            </Link>
+          </div>
           <h1 className="text-[28px] font-black leading-none tracking-[-0.04em] text-[#F4F5F7]">Đổi mẫu lịch</h1>
           <p className="text-[14px] leading-5 text-[#B6BBC4]">
-            Chọn một mẫu, xem thử từng ngày rồi bấm dùng. Mẫu sẽ thay lịch tuần của bạn, lịch sử tập vẫn giữ nguyên.
+            Bạn có thể dùng ngay 1 mẫu (thay tuần hiện tại) hoặc <b>nạp nhiều mẫu vào Bộ lịch xoay vòng</b> để luân phiên & xáo bài tự động.
           </p>
         </header>
 
@@ -125,6 +132,16 @@ export default async function ScheduleTemplatesPage() {
                 templateId={template.id}
                 templateName={template.name}
               />
+
+              <form action={addTemplateToUserPlansAction}>
+                <input type="hidden" name="templateId" value={template.id} />
+                <PendingButton
+                  className="min-h-[44px] w-full rounded-[14px] border border-[#2A2F36] bg-[#182433] px-4 text-[14px] font-black text-[#DBEAFE] active:scale-[0.99]"
+                  pendingLabel="Đang nạp..."
+                >
+                  + Nạp vào bộ lịch xoay vòng (không ghi đè)
+                </PendingButton>
+              </form>
             </article>
           );
         })}

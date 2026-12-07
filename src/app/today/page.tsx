@@ -27,6 +27,7 @@ import { GYM_FEE_BODY, GYM_FEE_TITLE, isGymFeeDueToday } from "@/lib/gym-fee";
 import { getExerciseMedia } from "@/lib/exercise-media";
 import { getCurrentExerciseRow, getSelectedSetToFill, getSetDisplayNumber, getSetEntryDefaults } from "@/lib/workout-today-flow";
 import { formatWorkoutWeightKg } from "@/lib/workout-set-entry";
+import { ensureAutoWeeklySchedule } from "@/lib/user-plans";
 
 const TEXT = {
   done: "Xong",
@@ -431,6 +432,7 @@ async function getTodayPageData(params: SearchParams) {
   const timezone = profile?.timezone || "Asia/Bangkok";
   const today = new Date();
   const nowMs = today.getTime();
+  await ensureAutoWeeklySchedule(user.id, today, timezone);
   const { actualDayOfWeek, dayOfWeek: todayDayOfWeek, isOverride } = await getEffectiveTrainingDay(user.id, today, timezone);
   const todayKey = getDateKeyInTimeZone(today, timezone);
 

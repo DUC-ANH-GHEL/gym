@@ -6,6 +6,12 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminUser } from "@/lib/admin";
 import { exerciseCatalogItemSchema } from "@/lib/validators";
 import { isAllowedExerciseAnimationUrl } from "@/lib/exercise-media";
+import {
+  inferExerciseClassification,
+  isValidEquipment,
+  isValidExerciseTier,
+  isValidMovementPattern,
+} from "@/lib/exercise-classification";
 
 function slugify(value: string) {
   return value
@@ -66,6 +72,9 @@ export async function saveCatalogItemAction(formData: FormData): Promise<void> {
   const parsed = exerciseCatalogItemSchema.safeParse({
     name: formData.get("name"),
     muscleGroup: formData.get("muscleGroup"),
+    movementPattern: formData.get("movementPattern"),
+    exerciseTier: formData.get("exerciseTier"),
+    equipment: formData.get("equipment"),
     imageUrl: formData.get("imageUrl"),
     animationUrl: formData.get("animationUrl"),
     defaultWeightKg: formData.get("defaultWeightKg"),
@@ -88,11 +97,26 @@ export async function saveCatalogItemAction(formData: FormData): Promise<void> {
     redirect("/admin/exercises?error=animation");
   }
 
+  const slug = await buildUniqueSlug(parsed.data.name);
+  const inferred = inferExerciseClassification({
+    slug,
+    name: parsed.data.name,
+    muscleGroup: parsed.data.muscleGroup || null,
+  });
+  const movementPattern = isValidMovementPattern(parsed.data.movementPattern)
+    ? parsed.data.movementPattern
+    : inferred.movementPattern;
+  const exerciseTier = isValidExerciseTier(parsed.data.exerciseTier) ? parsed.data.exerciseTier : inferred.exerciseTier;
+  const equipment = isValidEquipment(parsed.data.equipment) ? parsed.data.equipment : inferred.equipment;
+
   await prisma.exerciseCatalogItem.create({
     data: {
-      slug: await buildUniqueSlug(parsed.data.name),
+      slug,
       name: parsed.data.name,
       muscleGroup: parsed.data.muscleGroup || null,
+      movementPattern,
+      exerciseTier,
+      equipment,
       imageUrl,
       animationUrl,
       defaultWeightKg: parsed.data.defaultWeightKg ?? null,
@@ -121,6 +145,9 @@ export async function updateCatalogItemAction(formData: FormData): Promise<void>
   const parsed = exerciseCatalogItemSchema.safeParse({
     name: formData.get("name"),
     muscleGroup: formData.get("muscleGroup"),
+    movementPattern: formData.get("movementPattern"),
+    exerciseTier: formData.get("exerciseTier"),
+    equipment: formData.get("equipment"),
     imageUrl: formData.get("imageUrl"),
     animationUrl: formData.get("animationUrl"),
     defaultWeightKg: formData.get("defaultWeightKg"),
@@ -143,11 +170,18 @@ export async function updateCatalogItemAction(formData: FormData): Promise<void>
     redirect("/admin/exercises?error=animation");
   }
 
+  const movementPattern = isValidMovementPattern(parsed.data.movementPattern) ? parsed.data.movementPattern : null;
+  const exerciseTier = isValidExerciseTier(parsed.data.exerciseTier) ? parsed.data.exerciseTier : null;
+  const equipment = isValidEquipment(parsed.data.equipment) ? parsed.data.equipment : null;
+
   const updated = await prisma.exerciseCatalogItem.updateMany({
     where: { id },
     data: {
       name: parsed.data.name,
       muscleGroup: parsed.data.muscleGroup || null,
+      movementPattern,
+      exerciseTier,
+      equipment,
       imageUrl,
       animationUrl,
       defaultWeightKg: parsed.data.defaultWeightKg ?? null,
@@ -192,4 +226,44 @@ export async function toggleCatalogItemActiveAction(formData: FormData): Promise
   revalidatePath("/exercises");
   revalidatePath("/schedule");
   revalidatePath("/today");
+}
+
+export async function backfillExerciseClassificationAction(): Promise<void> {
+  await requireAdminUser();
+
+  const items = await prisma.exerciseCatalogItem.findMany({
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      muscleGroup: true,
+      movementPattern: true,
+      exerciseTier: true,
+      equipment: true,
+    },
+  });
+
+  let updatedCount = 0;
+
+  for (const item of items) {
+    if (item.movementPattern && item.exerciseTier && item.equipment) {
+      continue;
+    }
+
+    const inferred = inferExerciseClassification(item);
+    await prisma.exerciseCatalogItem.update({
+      where: { id: item.id },
+      data: {
+        movementPattern: item.movementPattern || inferred.movementPattern,
+        exerciseTier: item.exerciseTier || inferred.exerciseTier,
+        equipment: item.equipment || inferred.equipment,
+      },
+    });
+    updatedCount += 1;
+  }
+
+  revalidatePath("/admin/exercises");
+  revalidatePath("/schedule");
+  revalidatePath("/schedule/plans");
+  redirect(`/admin/exercises?backfilled=${updatedCount}`);
 }

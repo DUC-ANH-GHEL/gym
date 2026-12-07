@@ -7,7 +7,21 @@ import {
   normalizeAdminExerciseSearch,
   parseAdminExerciseStatusFilter,
 } from "@/lib/admin-exercises";
-import { saveCatalogItemAction, toggleCatalogItemActiveAction, updateCatalogItemAction } from "@/lib/catalog-admin-actions";
+import {
+  backfillExerciseClassificationAction,
+  saveCatalogItemAction,
+  toggleCatalogItemActiveAction,
+  updateCatalogItemAction,
+} from "@/lib/catalog-admin-actions";
+import {
+  EQUIPMENT_TYPES,
+  EXERCISE_TIERS,
+  MOVEMENT_PATTERNS,
+  getEquipmentLabel,
+  getExerciseTierLabel,
+  getMovementPatternLabel,
+  resolveExerciseClassification,
+} from "@/lib/exercise-classification";
 import { EXERCISE_PLACEHOLDER_SRC, type ExerciseMedia } from "@/lib/exercise-media";
 import { prisma } from "@/lib/prisma";
 import { AdminRouteLinks } from "@/components/admin-route-links";
@@ -20,6 +34,7 @@ type SearchParams = {
   error?: string;
   created?: string;
   updated?: string;
+  backfilled?: string;
   search?: string;
   status?: string;
 };
@@ -140,13 +155,23 @@ export default async function AdminExercisesPage({
       <PageHeader title="Admin bài tập" description="Quản lý metadata dùng cho lịch và template." />
       <AdminRouteLinks current="exercises" />
 
-      <a
-        href="/api/admin/exercises/export"
-        download
-        className="flex min-h-[44px] items-center justify-center rounded-[14px] border border-[#2A2F36] bg-[#14161A] px-3 text-[13px] font-black text-[#F4F5F7]"
-      >
-        Xuất JSON toàn bộ metadata bài tập
-      </a>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <a
+          href="/api/admin/exercises/export"
+          download
+          className="flex min-h-[44px] items-center justify-center rounded-[14px] border border-[#2A2F36] bg-[#14161A] px-3 text-[13px] font-black text-[#F4F5F7]"
+        >
+          Xuất JSON toàn bộ metadata bài tập
+        </a>
+        <form action={backfillExerciseClassificationAction}>
+          <PendingButton
+            className="min-h-[44px] w-full rounded-[14px] border border-[#C8F31D]/40 bg-[#183421] px-3 text-[13px] font-black text-[#C8F31D]"
+            pendingLabel="Đang phân loại..."
+          >
+            Tự động phân loại bài tập
+          </PendingButton>
+        </form>
+      </div>
 
       {params?.error ? (
         <p className="rounded-[14px] border border-[#EF4444]/50 bg-[#EF4444]/10 px-3 py-2 text-[13px] font-semibold text-[#FCA5A5]">
@@ -158,9 +183,13 @@ export default async function AdminExercisesPage({
         </p>
       ) : null}
 
-      {params?.created || params?.updated ? (
+      {params?.created || params?.updated || params?.backfilled ? (
         <p className="rounded-[14px] border border-[#C8F31D]/50 bg-[#C8F31D]/10 px-3 py-2 text-[13px] font-semibold text-[#C8F31D]">
-          {params.created ? "Đã thêm bài mới vào kho." : "Đã lưu metadata bài tập."}
+          {params.backfilled
+            ? `Đã tự động phân loại sinh cơ học cho ${params.backfilled} bài tập.`
+            : params.created
+              ? "Đã thêm bài mới vào kho."
+              : "Đã lưu metadata bài tập."}
         </p>
       ) : null}
 
@@ -245,6 +274,32 @@ export default async function AdminExercisesPage({
               </option>
             ))}
           </AppSelect>
+          <AppSelect name="movementPattern" defaultValue="">
+            <option value="">Kiểu chuyển động (tự động nếu để trống)</option>
+            {MOVEMENT_PATTERNS.map((pattern) => (
+              <option key={pattern.value} value={pattern.value}>
+                {pattern.label}
+              </option>
+            ))}
+          </AppSelect>
+          <div className="grid grid-cols-2 gap-2">
+            <AppSelect name="exerciseTier" defaultValue="">
+              <option value="">Hạng bài tập (tự động)</option>
+              {EXERCISE_TIERS.map((tier) => (
+                <option key={tier.value} value={tier.value}>
+                  {tier.label}
+                </option>
+              ))}
+            </AppSelect>
+            <AppSelect name="equipment" defaultValue="">
+              <option value="">Dụng cụ (tự động)</option>
+              {EQUIPMENT_TYPES.map((eq) => (
+                <option key={eq.value} value={eq.value}>
+                  {eq.label}
+                </option>
+              ))}
+            </AppSelect>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <AppInput name="defaultWeightKg" type="number" step="0.5" placeholder="Tạ gợi ý" inputMode="decimal" />
             <AppInput name="sortOrder" type="number" placeholder="Thứ tự" inputMode="numeric" />
@@ -284,6 +339,7 @@ export default async function AdminExercisesPage({
             {catalogItems.map((item) => {
               const mediaStatus = getAdminExerciseMediaStatus(item);
               const media = getMediaForPreview(item);
+              const classification = resolveExerciseClassification(item);
               const statusClassName =
                 mediaStatus.tone === "ready"
                   ? "border-[#C8F31D]/35 bg-[#1B2208] text-[#C8F31D]"
@@ -318,6 +374,9 @@ export default async function AdminExercisesPage({
                       <StatusPill label={item.muscleGroup || "Chưa nhóm cơ"} className="bg-[#C8F31D]/12 text-[#C8F31D]" />
                       <StatusPill label={`${item.defaultWeightKg ?? 0} kg`} className="bg-[#1B1E23] text-[#B6BBC4]" />
                       <StatusPill label={mediaStatus.label} className={`border ${statusClassName}`} />
+                      <StatusPill label={getMovementPatternLabel(classification.movementPattern)} className="bg-[#182433] text-[#BFDBFE]" />
+                      <StatusPill label={getExerciseTierLabel(classification.exerciseTier)} className="bg-[#182433] text-[#DBEAFE]" />
+                      <StatusPill label={getEquipmentLabel(classification.equipment)} className="bg-[#1B1E23] text-[#D1D5DB]" />
                     </div>
 
                     {item.note ? <p className="line-clamp-3 text-[14px] leading-6 text-[#B6BBC4]">{item.note}</p> : null}
@@ -341,6 +400,32 @@ export default async function AdminExercisesPage({
                             </option>
                           ))}
                         </AppSelect>
+                        <AppSelect name="movementPattern" defaultValue={item.movementPattern || classification.movementPattern} className="text-[14px]">
+                          <option value="">Kiểu chuyển động</option>
+                          {MOVEMENT_PATTERNS.map((pattern) => (
+                            <option key={pattern.value} value={pattern.value}>
+                              {pattern.label}
+                            </option>
+                          ))}
+                        </AppSelect>
+                        <div className="grid grid-cols-2 gap-2">
+                          <AppSelect name="exerciseTier" defaultValue={item.exerciseTier || classification.exerciseTier} className="text-[14px]">
+                            <option value="">Hạng bài</option>
+                            {EXERCISE_TIERS.map((tier) => (
+                              <option key={tier.value} value={tier.value}>
+                                {tier.label}
+                              </option>
+                            ))}
+                          </AppSelect>
+                          <AppSelect name="equipment" defaultValue={item.equipment || classification.equipment} className="text-[14px]">
+                            <option value="">Dụng cụ</option>
+                            {EQUIPMENT_TYPES.map((eq) => (
+                              <option key={eq.value} value={eq.value}>
+                                {eq.label}
+                              </option>
+                            ))}
+                          </AppSelect>
+                        </div>
                         <div className="grid grid-cols-2 gap-2">
                           <AppInput name="defaultWeightKg" type="number" step="0.5" defaultValue={item.defaultWeightKg ?? ""} placeholder="Tạ" inputMode="decimal" className="text-[15px]" />
                           <AppInput name="sortOrder" type="number" defaultValue={item.sortOrder} placeholder="Thứ tự" inputMode="numeric" className="text-[15px]" />

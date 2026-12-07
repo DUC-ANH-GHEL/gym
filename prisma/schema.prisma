@@ -21,6 +21,9 @@ model User {
   workoutDays  WorkoutDay[]
   workoutLogs  WorkoutLog[]
   workoutDayOverrides WorkoutDayOverride[]
+  workoutPlans UserWorkoutPlan[]
+  rotationConfig UserRotationConfig?
+  weeklyScheduleGenerations WeeklyScheduleGeneration[]
   pushSubscriptions PushSubscription[]
   workoutRestReminders WorkoutRestReminder[]
 }
@@ -38,6 +41,9 @@ model ExerciseCatalogItem {
   note            String?
   sortOrder       Int        @default(0)
   isActive        Boolean    @default(true)
+  movementPattern String?
+  exerciseTier    String?
+  equipment       String?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
@@ -45,9 +51,11 @@ model ExerciseCatalogItem {
   workoutDayExercises WorkoutDayExercise[]
   workoutExerciseLogs WorkoutExerciseLog[]
   workoutTemplateExercises WorkoutTemplateExercise[]
+  userWorkoutPlanExercises UserWorkoutPlanExercise[]
 
   @@index([isActive, sortOrder])
   @@index([muscleGroup, sortOrder])
+  @@index([movementPattern, exerciseTier])
 }
 
 model GymProfile {
@@ -284,6 +292,7 @@ model WorkoutTemplate {
 
   days        WorkoutTemplateDay[]
   gymProfiles GymProfile[]
+  userWorkoutPlans UserWorkoutPlan[]
 
   @@index([isActive, sortOrder])
 }
@@ -345,4 +354,112 @@ model WorkoutDayOverride {
   createdAt       DateTime @default(now())
 
   @@unique([userId, dateKey])
+}
+
+model UserWorkoutPlan {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  description        String?
+  sourceTemplateId   String?
+  sourceTemplate     WorkoutTemplate? @relation(fields: [sourceTemplateId], references: [id], onDelete: SetNull)
+  isActiveInRotation Boolean  @default(true)
+  rotationOrder      Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  days               UserWorkoutPlanDay[]
+
+  @@index([userId, rotationOrder])
+  @@index([sourceTemplateId])
+}
+
+model UserWorkoutPlanDay {
+  id        String   @id @default(cuid())
+  planId    String
+  plan      UserWorkoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  dayOfWeek Int
+  title     String
+  isRestDay Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  exercises UserWorkoutPlanExercise[]
+
+  @@unique([planId, dayOfWeek])
+  @@index([planId, dayOfWeek])
+}
+
+model UserWorkoutPlanExercise {
+  id            String   @id @default(cuid())
+  planDayId     String
+  planDay       UserWorkoutPlanDay @relation(fields: [planDayId], references: [id], onDelete: Cascade)
+  catalogItemId String
+  catalogItem   ExerciseCatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Restrict)
+  orderIndex    Int      @default(0)
+  isPinned      Boolean  @default(false)
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sets          UserWorkoutPlanSet[]
+
+  @@index([planDayId, orderIndex])
+  @@index([catalogItemId])
+}
+
+model UserWorkoutPlanSet {
+  id               String   @id @default(cuid())
+  planExerciseId   String
+  planExercise     UserWorkoutPlanExercise @relation(fields: [planExerciseId], references: [id], onDelete: Cascade)
+  setIndex         Int
+  intensityPercent Int?
+  targetReps       Int?
+  targetWeightKg   Float?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([planExerciseId, setIndex])
+}
+
+model UserRotationConfig {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  mode                    String   @default("STATIC")
+  planOrderMode           String   @default("SEQUENTIAL")
+  weeksPerPlan            Int      @default(1)
+  exerciseSource          String   @default("PLANS_THEN_CATALOG")
+  variationIntensity      String   @default("BALANCED")
+  avoidSameWeekDuplicates Boolean  @default(true)
+  avoidLastWeekSameDay    Boolean  @default(true)
+  allowDayShuffle         Boolean  @default(false)
+  autoRotateWeekly        Boolean  @default(true)
+
+  currentWeekKey          String?
+  currentPlanId           String?
+  weeksOnCurrentPlan      Int      @default(0)
+  rotationCursor          Int      @default(0)
+  shuffleSeed             Int      @default(0)
+
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model WeeklyScheduleGeneration {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekKey        String
+  sourcePlanId   String?
+  sourcePlanName String?
+  shuffleSeed    Int      @default(0)
+  daysJson       Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, weekKey])
+  @@index([userId, createdAt])
 }
