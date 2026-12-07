@@ -649,7 +649,7 @@ export function generateWeeklySchedule({
         );
 
         const byMuscleFallback =
-          byPattern.length > 1
+          byPattern.length > 0
             ? byPattern
             : catalog.filter(
                 (candidate) =>

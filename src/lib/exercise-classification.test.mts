@@ -26,9 +26,21 @@ test("classifies leg exercises into accurate biomechanical slots and tiers", () 
     {
       movementPattern: "unilateral_leg",
       exerciseTier: "secondary_compound",
-      equipment: "barbell",
+      equipment: "dumbbell",
     },
   );
+
+  assert.deepEqual(inferExerciseClassification({ slug: "sissy-squat", name: "Sissy Squat", muscleGroup: "Đùi trước" }), {
+    movementPattern: "quad_isolation",
+    exerciseTier: "isolation",
+    equipment: "bodyweight",
+  });
+
+  assert.deepEqual(inferExerciseClassification({ slug: "reverse-v-squat", name: "Reverse V-Squat", muscleGroup: "Mông" }), {
+    movementPattern: "knee_dominant_compound",
+    exerciseTier: "secondary_compound",
+    equipment: "machine",
+  });
 
   assert.deepEqual(inferExerciseClassification({ slug: "leg-extension", name: "Leg Extension", muscleGroup: "Đùi trước" }), {
     movementPattern: "quad_isolation",
@@ -57,7 +69,7 @@ test("classifies leg exercises into accurate biomechanical slots and tiers", () 
   assert.deepEqual(inferExerciseClassification({ slug: "standing-calf-raise", name: "Standing Calf Raise", muscleGroup: "Bắp chân" }), {
     movementPattern: "calf_isolation",
     exerciseTier: "isolation",
-    equipment: "other",
+    equipment: "machine",
   });
 
   assert.deepEqual(inferExerciseClassification({ slug: "seated-calf-raise", name: "Seated Calf Raise", muscleGroup: "Bắp chân" }), {
@@ -71,7 +83,25 @@ test("classifies upper body push, pull, arms, and core exercises", () => {
   assert.equal(inferExerciseClassification({ slug: "bench-press", name: "Bench Press", muscleGroup: "Ngực" }).movementPattern, "horizontal_press_flat");
   assert.equal(inferExerciseClassification({ slug: "incline-dumbbell-press", name: "Incline Dumbbell Press", muscleGroup: "Ngực" }).movementPattern, "horizontal_press_incline");
   assert.equal(inferExerciseClassification({ slug: "pec-deck-fly", name: "Pec Deck Fly", muscleGroup: "Ngực" }).movementPattern, "chest_isolation_fly");
+  assert.deepEqual(inferExerciseClassification({ slug: "reverse-pec-deck", name: "Reverse Pec Deck", muscleGroup: "Vai" }), {
+    movementPattern: "rear_delt_isolation",
+    exerciseTier: "isolation",
+    equipment: "machine",
+  });
   assert.equal(inferExerciseClassification({ slug: "lat-pulldown", name: "Lat Pulldown", muscleGroup: "Xô" }).movementPattern, "vertical_pull");
+  assert.deepEqual(
+    inferExerciseClassification({ slug: "straight-arm-lat-pulldown", name: "Straight-Arm Lat Pulldown", muscleGroup: "Xô" }),
+    {
+      movementPattern: "lat_isolation",
+      exerciseTier: "isolation",
+      equipment: "cable",
+    },
+  );
+  assert.deepEqual(inferExerciseClassification({ slug: "lever-seated-row", name: "Lever Seated Row", muscleGroup: "Lưng" }), {
+    movementPattern: "horizontal_pull_row",
+    exerciseTier: "secondary_compound",
+    equipment: "machine",
+  });
   assert.equal(inferExerciseClassification({ slug: "seated-cable-row", name: "Seated Cable Row", muscleGroup: "Lưng" }).movementPattern, "horizontal_pull_row");
   assert.equal(inferExerciseClassification({ slug: "lateral-raise", name: "Lateral Raise", muscleGroup: "Vai" }).movementPattern, "lateral_delt_isolation");
   assert.equal(inferExerciseClassification({ slug: "face-pull", name: "Face Pull", muscleGroup: "Vai" }).movementPattern, "rear_delt_isolation");

@@ -173,7 +173,10 @@ export async function bootstrapUserWorkoutPlansIfNeeded(userId: string) {
 
 export async function getClassifiedActiveCatalog(): Promise<CatalogExerciseNode[]> {
   const items = await prisma.exerciseCatalogItem.findMany({
-    where: { isActive: true },
+    where: {
+      isActive: true,
+      NOT: { slug: { startsWith: "qa-" } },
+    },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: {
       id: true,

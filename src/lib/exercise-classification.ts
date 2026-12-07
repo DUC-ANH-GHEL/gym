@@ -126,14 +126,22 @@ function normalizeText(value: string | null | undefined) {
 
 export function inferEquipment(text: string): EquipmentType {
   if (/\bsmith\b/.test(text)) return "smith";
-  if (/\bcable\b|\bpulldown\b|\bpushdown\b|\bface pull\b|\bpull through\b|\bcrossover\b|\bwoodchop\b|\bpallof\b|\bseated row\b|\bstraight arm\b/.test(text)) {
+  if (/\bcable\b|\bpulldown\b|\bpushdown\b|\bface pull\b|\bpull through\b|\bcrossover\b|\bwoodchop\b|\bpallof\b|\bseated cable row\b|\bstraight arm\b/.test(text)) {
     return "cable";
   }
   if (/\bkettlebell\b/.test(text)) return "kettlebell";
-  if (/\bmachine\b|\bleg press\b|\bhack squat\b|\bleg extension\b|\bleg curl\b|\bpec deck\b|\bseated calf\b|\bhip abduction\b|\bhip adduction\b|\bcaptains chair\b|\bglute ham raise\b|\btreadmill\b|\bair bike\b|\bstair climber\b|\browing machine\b|\bchest supported\b|\bt bar\b/.test(text)) {
+  if (
+    /\bmachine\b|\bleg press\b|\bhack squat\b|\bv squat\b|\blever\b|\bsled\b|\bstanding calf\b|\bleg extension\b|\bleg curl\b|\bpec deck\b|\bseated calf\b|\bhip abduction\b|\bhip adduction\b|\bcaptains chair\b|\bglute ham raise\b|\btreadmill\b|\bair bike\b|\bstair climber\b|\browing machine\b|\bchest supported\b|\bt bar\b/.test(
+      text,
+    )
+  ) {
     return "machine";
   }
-  if (/\bdumbbell\b|\bgoblet\b|\bhammer\b|\bconcentration\b|\bpreacher\b|\bspider\b|\bincline.*curl\b|\bscott\b|\barnold\b|\b侧\b|\blateral raise\b|\bfront raise\b|\brear delt\b|\bzottman\b|\bkickback\b|\bfarmer\b|\bsuitcase\b|\bturkish\b/.test(text)) {
+  if (
+    /\bdumbbell\b|\bgoblet\b|\bbulgarian split squat\b|\bhammer\b|\bconcentration\b|\bpreacher\b|\bspider\b|\bincline.*curl\b|\bscott\b|\barnold\b|\blateral raise\b|\bfront raise\b|\brear delt\b|\bzottman\b|\bkickback\b|\bfarmer\b|\bsuitcase\b|\bturkish\b/.test(
+      text,
+    )
+  ) {
     // Distinguish barbell vs dumbbell when barbell/ez bar is explicitly named
     if (/\bbarbell\b|\bez bar\b/.test(text)) {
       return "barbell";
@@ -143,7 +151,12 @@ export function inferEquipment(text: string): EquipmentType {
     }
     return "dumbbell";
   }
-  if (/\bbarbell\b|\bez bar\b|\bdeadlift\b|\bback squat\b|\bfront squat\b|\bsquat\b|\bbench press\b|\boverhead press\b|\bpendlay\b|\brack pull\b|\bgood morning\b|\bhip thrust\b|\bglute bridge\b|\bpower clean\b|\bclean and press\b|\bjm press\b|\blandmine\b/.test(text)) {
+  if (
+    /\bbarbell\b|\bez bar\b|\bdeadlift\b|\bback squat\b|\bfront squat\b|\bsquat\b|\bbench press\b|\boverhead press\b|\bpendlay\b|\brack pull\b|\bgood morning\b|\bhip thrust\b|\bglute bridge\b|\bpower clean\b|\bclean and press\b|\bjm press\b|\blandmine\b/.test(
+      text,
+    ) &&
+    !/\bsissy squat\b/.test(text)
+  ) {
     return "barbell";
   }
   if (/\bpush up\b|\bpull up\b|\bchin up\b|\bdip\b|\bplank\b|\bcrunch\b|\bhanging\b|\blying leg raise\b|\bdead bug\b|\bbird dog\b|\bhollow\b|\bmountain climber\b|\bburpee\b|\bwall sit\b|\bsissy squat\b|\bnordic\b|\binverted row\b|\bbar hang\b|\bbox jump\b|\bjump rope\b/.test(text)) {
@@ -253,8 +266,13 @@ export function inferExerciseClassification(input: {
     return { movementPattern: "lower_back_extension", exerciseTier: "isolation", equipment };
   }
 
+  // Shoulders: Rear Delt (check before pec deck / fly!)
+  if (/\brear delt\b|\breverse pec deck\b|\bface pull\b/.test(text)) {
+    return { movementPattern: "rear_delt_isolation", exerciseTier: "isolation", equipment };
+  }
+
   // Chest: Fly / Crossover
-  if (/\bfly\b|\bflye\b|\bpec deck\b|\bcrossover\b/.test(text) && !/\brear delt\b/.test(text)) {
+  if (/\bfly\b|\bflye\b|\bpec deck\b|\bcrossover\b/.test(text)) {
     return { movementPattern: "chest_isolation_fly", exerciseTier: "isolation", equipment };
   }
 
@@ -282,6 +300,11 @@ export function inferExerciseClassification(input: {
     };
   }
 
+  // Back: Lat Isolation (check before vertical pull so straight arm lat pulldown stays isolation)
+  if (/\bstraight arm\b.*\bpulldown\b|\bpullover\b/.test(text)) {
+    return { movementPattern: "lat_isolation", exerciseTier: "isolation", equipment };
+  }
+
   // Back: Vertical Pull
   if (/\bpull up\b|\bchin up\b|\blat pulldown\b/.test(text)) {
     const isPrimary = /\bpull up\b|\bchin up\b|\blat pulldown\b/.test(text) && !/\bassisted\b/.test(text);
@@ -290,11 +313,6 @@ export function inferExerciseClassification(input: {
       exerciseTier: isPrimary ? "primary_compound" : "secondary_compound",
       equipment,
     };
-  }
-
-  // Back: Lat Isolation (pullover / straight arm)
-  if (/\bstraight arm pulldown\b|\bpullover\b/.test(text)) {
-    return { movementPattern: "lat_isolation", exerciseTier: "isolation", equipment };
   }
 
   // Back: Horizontal Pull Row (exclude upright row which is shoulder)
@@ -310,11 +328,6 @@ export function inferExerciseClassification(input: {
   // Shoulders: Traps
   if (/\bshrug\b/.test(text)) {
     return { movementPattern: "trap_shrug", exerciseTier: "isolation", equipment };
-  }
-
-  // Shoulders: Rear Delt
-  if (/\brear delt\b|\breverse pec deck\b|\bface pull\b/.test(text)) {
-    return { movementPattern: "rear_delt_isolation", exerciseTier: "isolation", equipment };
   }
 
   // Shoulders: Lateral Raise / Upright Row / Cable Y Raise

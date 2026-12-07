@@ -348,3 +348,35 @@ test("suggestSwapOptionsForExercise returns compatible equivalents excluding cur
   // leg-press (not trained this week) should rank above hack-squat (already trained this week)
   assert.ok(ids.indexOf("leg-press") < ids.indexOf("hack-squat"));
 });
+
+test("keeps unique movementPattern exercise instead of falling back to another pattern in same muscleGroup", () => {
+  const catalogWithShrug: CatalogExerciseNode[] = [
+    ...CATALOG,
+    { id: "shrug", slug: "dumbbell-shrug", name: "Dumbbell Shrug", muscleGroup: "Vai", movementPattern: "trap_shrug", exerciseTier: "isolation", equipment: "dumbbell", defaultWeightKg: 20 },
+    { id: "lat-raise", slug: "lateral-raise", name: "Lateral Raise", muscleGroup: "Vai", movementPattern: "lateral_delt_isolation", exerciseTier: "isolation", equipment: "dumbbell", defaultWeightKg: 8 },
+  ];
+  const pullPlan: UserPlanNode = {
+    id: "pull-plan",
+    name: "Pull Plan",
+    isActiveInRotation: true,
+    rotationOrder: 0,
+    days: [
+      {
+        dayOfWeek: 5,
+        title: "Pull",
+        isRestDay: false,
+        exercises: [{ catalogItemId: "shrug", orderIndex: 0, isPinned: false, note: null, sets: [] }],
+      },
+    ],
+  };
+
+  const result = generateWeeklySchedule({
+    weekKey: "2026-W50",
+    plans: [pullPlan],
+    catalog: catalogWithShrug,
+    config: baseConfig({ currentPlanId: "pull-plan", exerciseSource: "PLANS_ONLY" }),
+  });
+
+  const fri = result.days.find((d) => d.dayOfWeek === 5)!;
+  assert.equal(fri.exercises[0].catalogItemId, "shrug");
+});
