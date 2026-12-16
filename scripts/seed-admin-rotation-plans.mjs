@@ -4,6 +4,7 @@ import { resolveExerciseClassification } from "../src/lib/exercise-classificatio
 import { generateWeeklySchedule } from "../src/lib/schedule-rotation-engine.ts";
 
 const prisma = new PrismaClient();
+const plansOnly = process.argv.includes("--plans-only");
 
 function getDateKeyInTimeZone(date, timeZone) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -57,9 +58,9 @@ function ex(slug, setsCount, reps, isPinned = false) {
 
 const CURATED_PLANS = [
   {
-    name: "PPL 1 · Machine & Cable Chuẩn (Gốc)",
+    name: "Tuần A · PPL Machine & Cable (6 buổi)",
     description:
-      "Lịch 6 buổi Push/Pull/Legs chuẩn sinh cơ học tối ưu cho máy & cáp, an toàn tuyệt đối cho cột sống thắt lưng, phân hóa rõ Legs A (Đùi trước) & Legs B (Mông/Đùi sau).",
+      "Lịch 6 buổi Push/Pull/Legs chuẩn sinh cơ học cho máy & cáp, bảo vệ cột sống thắt lưng, tách rõ Đùi trước & Đùi sau.",
     sourceTemplateId: "cmwdasryu0004if0895wo2bpy",
     isActiveInRotation: true,
     days: [
@@ -92,7 +93,7 @@ const CURATED_PLANS = [
       },
       {
         dayOfWeek: 3,
-        title: "Thứ 4 - LEGS A (Đùi trước ưu tiên & Gập gối)",
+        title: "Thứ 4 - LEGS A (Đùi trước & Gập gối)",
         isRestDay: false,
         exercises: [
           ex("sled-full-hack-squat", 4, 10),
@@ -133,13 +134,13 @@ const CURATED_PLANS = [
       },
       {
         dayOfWeek: 6,
-        title: "Thứ 7 - LEGS B (Mông - Đùi sau duỗi hông & Bắp chân)",
+        title: "Thứ 7 - LEGS B (Mông - Đùi sau cáp & Bắp chân)",
         isRestDay: false,
         exercises: [
           ex("reverse-v-squat", 4, 12),
           ex("bulgarian-split-squat", 3, 10),
           ex("cable-pull-through", 4, 12),
-          ex("seated-leg-curl", 4, 12),
+          ex("hip-thrust", 4, 12),
           ex("hip-adduction-machine", 3, 15),
           ex("seated-calf-raise", 4, 15),
           ex("decline-crunch", 4, 12),
@@ -154,92 +155,92 @@ const CURATED_PLANS = [
     ],
   },
   {
-    name: "PPL 2 · Dumbbell & Cable Đổi Góc",
+    name: "Tuần B · Arnold Split Ngực-Lưng / Chân / Vai-Tay (6 buổi)",
     description:
-      "Biến thể ưu tiên Dumbbell & Cable đổi góc tác động hoàn toàn so với Plan 1, giúp giữ cảm hứng tập và phát triển đồng đều các sợi cơ mà không tải nặng lên cột sống.",
+      "Đổi kiểu chia hoàn toàn sang Arnold Split: Ngực+Lưng đối kháng (T2/T5) – Chân (T3/T6) – Vai+Tay bơm máu (T4/T7), siêu đã và khác hẳn PPL.",
     sourceTemplateId: null,
     isActiveInRotation: true,
     days: [
       {
         dayOfWeek: 1,
-        title: "Thứ 2 - PUSH A (Ngực Dumbbell - Vai Arnold)",
+        title: "Thứ 2 - NGỰC + LƯNG A (Đối kháng dày & rộng)",
         isRestDay: false,
         exercises: [
           ex("incline-machine-chest-press", 4, 10),
+          ex("reverse-grip-lat-pulldown-2", 4, 10),
           ex("dumbbell-bench-press", 3, 10),
+          ex("chest-supported-row", 4, 10),
           ex("cable-crossover", 3, 12),
-          ex("arnold-press", 3, 12),
-          ex("lateral-raise", 4, 15),
-          ex("machine-triceps-extension", 3, 12),
-          ex("triceps-pushdown", 3, 12),
+          ex("straight-arm-pulldown", 3, 12),
         ],
       },
       {
         dayOfWeek: 2,
-        title: "Thứ 3 - PULL A (Kéo ngược tay & Tựa ngực)",
-        isRestDay: false,
-        exercises: [
-          ex("reverse-grip-lat-pulldown-2", 4, 10),
-          ex("chest-supported-row", 4, 10),
-          ex("dumbbell-pullover", 3, 12),
-          ex("rear-delt-fly", 4, 15),
-          ex("spider-curl", 3, 12),
-          ex("zottman-curl", 3, 12),
-        ],
-      },
-      {
-        dayOfWeek: 3,
-        title: "Thứ 4 - LEGS A (Hack Squat & Smith - Đùi sau ngồi)",
+        title: "Thứ 3 - CHÂN A (Hack Squat & Smith)",
         isRestDay: false,
         exercises: [
           ex("hack-squat", 4, 10),
           ex("smith-machine-squat", 3, 10),
           ex("leg-extension", 3, 15),
-          ex("seated-leg-curl", 4, 12),
+          ex("lying-leg-curl", 4, 12),
           ex("hip-adduction-machine", 3, 15),
           ex("leg-press-calf-raise", 4, 15),
-          ex("dead-bug", 3, 12),
+          ex("hanging-knee-raise", 3, 15),
+        ],
+      },
+      {
+        dayOfWeek: 3,
+        title: "Thứ 4 - VAI + TAY A (Arnold Press & Bơm tay)",
+        isRestDay: false,
+        exercises: [
+          ex("arnold-press", 4, 10),
+          ex("lateral-raise", 4, 15),
+          ex("rear-delt-fly", 4, 15),
+          ex("spider-curl", 3, 12),
+          ex("overhead-triceps-extension", 3, 12),
+          ex("zottman-curl", 3, 12),
+          ex("triceps-pushdown", 3, 12),
         ],
       },
       {
         dayOfWeek: 4,
-        title: "Thứ 5 - PUSH B (Ngực trên & Dip - Vai - Tay sau)",
+        title: "Thứ 5 - NGỰC + LƯNG B (Dumbbell & Dip đối kháng)",
         isRestDay: false,
         exercises: [
           ex("incline-dumbbell-press", 4, 10),
+          ex("assisted-pull-up", 4, 10),
           ex("chest-dip", 3, 10),
+          ex("one-arm-dumbbell-row", 4, 10),
           ex("dumbbell-fly", 3, 12),
-          ex("shoulder-press", 3, 12),
-          ex("single-arm-cable-lateral-raise", 4, 15),
-          ex("overhead-triceps-extension", 3, 12),
-          ex("dumbbell-kickback", 3, 12),
+          ex("face-pull", 4, 15),
         ],
       },
       {
         dayOfWeek: 5,
-        title: "Thứ 6 - PULL B (Xà hỗ trợ & Kéo đơn tay)",
-        isRestDay: false,
-        exercises: [
-          ex("assisted-pull-up", 4, 10),
-          ex("one-arm-dumbbell-row", 4, 10),
-          ex("straight-arm-pulldown", 3, 12),
-          ex("face-pull", 3, 15),
-          ex("dumbbell-curl", 3, 12),
-          ex("concentration-curl", 3, 12),
-        ],
-      },
-      {
-        dayOfWeek: 6,
-        title: "Thứ 7 - LEGS B (Mông Hip Thrust & Lunge - Đùi sau đứng)",
+        title: "Thứ 6 - CHÂN B (Mông Hip Thrust & Lunge)",
         isRestDay: false,
         exercises: [
           ex("goblet-squat", 4, 12),
           ex("walking-lunge", 3, 12),
           ex("hip-thrust", 4, 12),
-          ex("standing-leg-curl", 4, 12),
+          ex("cable-pull-through", 4, 12),
           ex("hip-abduction-machine", 3, 15),
           ex("seated-calf-raise", 4, 15),
-          ex("cable-crunch", 4, 15),
+          ex("pallof-press", 3, 12),
+        ],
+      },
+      {
+        dayOfWeek: 6,
+        title: "Thứ 7 - VAI + TAY B (Cáp & Cô lập tay)",
+        isRestDay: false,
+        exercises: [
+          ex("shoulder-press", 4, 10),
+          ex("single-arm-cable-lateral-raise", 4, 15),
+          ex("reverse-pec-deck", 4, 15),
+          ex("dumbbell-curl", 3, 12),
+          ex("cable-overhead-triceps-extension", 3, 12),
+          ex("concentration-curl", 3, 12),
+          ex("dumbbell-kickback", 3, 12),
         ],
       },
       {
@@ -251,92 +252,92 @@ const CURATED_PLANS = [
     ],
   },
   {
-    name: "PPL 3 · Hypertrophy Máy & Tự Trọng",
+    name: "Tuần C · Lower / Upper + Vai-Tay (6 buổi · Chân T2 & T5)",
     description:
-      "Lịch PPL kết hợp máy đòn bẩy, Smith và bodyweight (Chin-up, Dip, Sissy Squat, GHR) giúp thay đổi hoàn toàn nhịp kích thích cơ bắp ở tuần thứ 3.",
+      "Đảo nhịp tập Chân lên Thứ 2 & Thứ 5, xen giữa là Upper Đẩy/Kéo và chốt tuần bằng buổi Vai-Tay-Cầu vai.",
     sourceTemplateId: null,
     isActiveInRotation: true,
     days: [
       {
         dayOfWeek: 1,
-        title: "Thứ 2 - PUSH A (Ngực Smith & Ép trên - Vai)",
+        title: "Thứ 2 - CHÂN A (Đầu tuần bùng nổ đùi trước)",
         isRestDay: false,
         exercises: [
-          ex("smith-machine-bench-press", 4, 10),
-          ex("incline-dumbbell-press", 3, 10),
-          ex("incline-dumbbell-fly", 3, 12),
-          ex("dumbbell-shoulder-press", 3, 12),
-          ex("upright-row", 3, 12),
-          ex("lying-triceps-extension", 3, 12),
-          ex("rope-triceps-pushdown", 3, 12),
+          ex("leg-press", 4, 10),
+          ex("reverse-lunge", 3, 12),
+          ex("leg-extension", 3, 15),
+          ex("lying-leg-curl", 4, 12),
+          ex("hip-abduction-machine", 3, 15),
+          ex("standing-calf-raise", 4, 15),
+          ex("captains-chair-leg-raise", 3, 15),
         ],
       },
       {
         dayOfWeek: 2,
-        title: "Thứ 3 - PULL A (Chin-up & Kéo cáp ngang)",
+        title: "Thứ 3 - UPPER ĐẨY (Ngực - Vai - Tay sau)",
+        isRestDay: false,
+        exercises: [
+          ex("smith-machine-bench-press", 4, 10),
+          ex("decline-dumbbell-press", 3, 10),
+          ex("incline-dumbbell-fly", 3, 12),
+          ex("dumbbell-shoulder-press", 3, 12),
+          ex("upright-row", 3, 12),
+          ex("one-arm-cable-triceps-extension", 3, 12),
+          ex("bench-dip", 3, 12),
+        ],
+      },
+      {
+        dayOfWeek: 3,
+        title: "Thứ 4 - UPPER KÉO (Xô - Lưng - Tay trước)",
         isRestDay: false,
         exercises: [
           ex("chin-up", 4, 8),
           ex("seated-cable-row", 4, 10),
           ex("straight-arm-lat-pulldown", 3, 12),
-          ex("reverse-pec-deck", 4, 15),
+          ex("rear-delt-fly", 4, 15),
           ex("ez-bar-curl", 3, 10),
-          ex("hammer-curl", 3, 12),
-        ],
-      },
-      {
-        dayOfWeek: 3,
-        title: "Thứ 4 - LEGS A (Leg Press & Reverse Lunge)",
-        isRestDay: false,
-        exercises: [
-          ex("leg-press", 4, 10),
-          ex("reverse-lunge", 3, 12),
-          ex("sissy-squat", 3, 12),
-          ex("lying-leg-curl", 4, 12),
-          ex("hip-abduction-machine", 3, 15),
-          ex("standing-calf-raise", 4, 15),
-          ex("hanging-knee-raise", 3, 15),
-        ],
-      },
-      {
-        dayOfWeek: 4,
-        title: "Thứ 5 - PUSH B (Ngực dưới & Cáp - Vai máy)",
-        isRestDay: false,
-        exercises: [
-          ex("decline-dumbbell-press", 4, 10),
-          ex("machine-chest-press", 3, 12),
-          ex("cable-fly", 3, 12),
-          ex("machine-shoulder-press", 3, 12),
-          ex("single-arm-cable-lateral-raise", 4, 15),
-          ex("cable-overhead-triceps-extension", 3, 12),
-          ex("bench-dip", 3, 12),
-        ],
-      },
-      {
-        dayOfWeek: 5,
-        title: "Thứ 6 - PULL B (Kéo hẹp & Lever Row)",
-        isRestDay: false,
-        exercises: [
-          ex("neutral-grip-lat-pulldown", 4, 10),
-          ex("lever-seated-row", 4, 10),
-          ex("dumbbell-pullover", 3, 12),
-          ex("rear-delt-fly", 3, 15),
-          ex("preacher-curl", 3, 12),
           ex("reverse-curl", 3, 12),
         ],
       },
       {
-        dayOfWeek: 6,
-        title: "Thứ 7 - LEGS B (Hack Squat - Step-up - Glute & GHR)",
+        dayOfWeek: 4,
+        title: "Thứ 5 - CHÂN B (Mông - Step-up - Đùi sau cáp)",
         isRestDay: false,
         exercises: [
           ex("sled-full-hack-squat", 4, 10),
           ex("step-up", 3, 12),
           ex("glute-bridge", 4, 12),
-          ex("glute-ham-raise", 4, 12),
+          ex("cable-pull-through", 4, 12),
           ex("cable-kickback", 3, 15),
           ex("leg-press-calf-raise", 4, 15),
-          ex("captains-chair-leg-raise", 3, 15),
+          ex("decline-crunch", 4, 12),
+        ],
+      },
+      {
+        dayOfWeek: 5,
+        title: "Thứ 6 - UPPER CÂN BẰNG (Ngực trên & Lưng ngang)",
+        isRestDay: false,
+        exercises: [
+          ex("incline-dumbbell-press", 4, 10),
+          ex("neutral-grip-lat-pulldown", 4, 10),
+          ex("machine-chest-press", 3, 12),
+          ex("lever-seated-row", 4, 10),
+          ex("cable-fly", 3, 12),
+          ex("face-pull", 4, 15),
+        ],
+      },
+      {
+        dayOfWeek: 6,
+        title: "Thứ 7 - VAI + TAY + CẦU VAI (Finish cuối tuần)",
+        isRestDay: false,
+        exercises: [
+          ex("machine-shoulder-press", 3, 12),
+          ex("single-arm-cable-lateral-raise", 4, 15),
+          ex("dumbbell-shrug", 3, 12),
+          ex("preacher-curl", 3, 12),
+          ex("rope-triceps-pushdown", 3, 12),
+          ex("hammer-curl", 3, 12),
+          ex("single-arm-cable-triceps-kickback", 3, 12),
         ],
       },
       {
@@ -378,7 +379,6 @@ async function main() {
     }
   }
 
-  // Also grab existing 5-day UL-PPL template as standby Plan 4 (inactive by default)
   const ulPplTemplate = await prisma.workoutTemplate.findUnique({
     where: { id: "tpl_ul_ppl_5day_2026" },
     include: {
@@ -394,7 +394,6 @@ async function main() {
     },
   });
 
-  // Reset admin's UserWorkoutPlans cleanly (idempotent)
   await prisma.userWorkoutPlan.deleteMany({ where: { userId: admin.id } });
 
   const createdPlans = [];
@@ -503,7 +502,7 @@ async function main() {
     variationIntensity: "BALANCED",
     avoidSameWeekDuplicates: true,
     avoidLastWeekSameDay: true,
-    allowDayShuffle: false,
+    allowDayShuffle: true,
     autoRotateWeekly: true,
     currentWeekKey,
     currentPlanId: createdPlans[0].id,
@@ -518,9 +517,8 @@ async function main() {
     update: configData,
   });
 
-  // Load admin's recent logs and historical weights for realistic smart generation
   const lookbackStart = new Date(now.getTime() - 21 * 24 * 60 * 60 * 1000);
-  const [recentLogs, recentSetLogs] = await Promise.all([
+  const [recentLogs, recentSetLogs, existingGenerations] = await Promise.all([
     prisma.workoutLog.findMany({
       where: { userId: admin.id, workoutDate: { gte: lookbackStart } },
       orderBy: { workoutDate: "desc" },
@@ -549,6 +547,11 @@ async function main() {
         },
       },
     }),
+    prisma.weeklyScheduleGeneration.findMany({
+      where: { userId: admin.id },
+      orderBy: { weekKey: "desc" },
+      take: 4,
+    }),
   ]);
 
   const weightMap = new Map();
@@ -560,9 +563,18 @@ async function main() {
   }
 
   const snapshotsByWeek = new Map();
+  for (const gen of existingGenerations) {
+    if (Array.isArray(gen.daysJson)) {
+      snapshotsByWeek.set(gen.weekKey, {
+        weekKey: gen.weekKey,
+        sourcePlanId: gen.sourcePlanId,
+        days: gen.daysJson,
+      });
+    }
+  }
   for (const log of recentLogs) {
     const wk = getIsoWeekKeyFromDateKey(getDateKeyInTimeZone(log.workoutDate, timeZone));
-    if (wk === currentWeekKey) continue;
+    if (snapshotsByWeek.has(wk)) continue;
     const snap = snapshotsByWeek.get(wk) ?? { weekKey: wk, sourcePlanId: null, days: [] };
     const ids = log.exerciseLogs.map((e) => e.catalogItemId).filter(Boolean);
     if (ids.length > 0 && !snap.days.some((d) => d.dayOfWeek === log.dayOfWeek)) {
@@ -622,7 +634,7 @@ async function main() {
     variationIntensity: "BALANCED",
     avoidSameWeekDuplicates: true,
     avoidLastWeekSameDay: true,
-    allowDayShuffle: false,
+    allowDayShuffle: true,
     autoRotateWeekly: true,
     currentPlanId: createdPlans[0].id,
     weeksOnCurrentPlan: 1,
@@ -630,130 +642,144 @@ async function main() {
     shuffleSeed: 0,
   };
 
-  const thisWeek = generateWeeklySchedule({
-    weekKey: currentWeekKey,
+  if (!plansOnly) {
+    const thisWeek = generateWeeklySchedule({
+      weekKey: currentWeekKey,
+      plans: planNodes,
+      catalog: catalogNodes,
+      config: engineConfig,
+      recentWeeks: recentWeeks.filter((w) => w.weekKey !== currentWeekKey),
+      userHistoryWeightByCatalogId: weightMap,
+      advancePlan: false,
+    });
+
+    await prisma.$transaction(
+      async (tx) => {
+        const existingDays = await tx.workoutDay.findMany({ where: { userId: admin.id }, select: { id: true, dayOfWeek: true } });
+        const dayIdByWeek = new Map(existingDays.map((d) => [d.dayOfWeek, d.id]));
+
+        await tx.workoutPlanSet.deleteMany({ where: { workoutDayExercise: { workoutDay: { userId: admin.id } } } });
+        await tx.workoutDayExercise.deleteMany({ where: { workoutDay: { userId: admin.id } } });
+
+        const exerciseRows = [];
+        const setRows = [];
+        for (const genDay of thisWeek.days) {
+          const workoutDayId = dayIdByWeek.get(genDay.dayOfWeek);
+          if (!workoutDayId) continue;
+
+          await tx.workoutDay.update({
+            where: { id: workoutDayId },
+            data: { title: genDay.title, isRestDay: genDay.isRestDay || genDay.exercises.length === 0 },
+          });
+
+          if (genDay.isRestDay) continue;
+          for (const [orderIndex, exItem] of genDay.exercises.entries()) {
+            const wdeId = randomUUID();
+            exerciseRows.push({
+              id: wdeId,
+              workoutDayId,
+              catalogItemId: exItem.catalogItemId,
+              orderIndex,
+              note: exItem.note,
+            });
+            for (const s of exItem.sets) {
+              setRows.push({
+                id: randomUUID(),
+                workoutDayExerciseId: wdeId,
+                setIndex: s.setIndex,
+                intensityPercent: s.intensityPercent,
+                targetReps: s.targetReps,
+                targetWeightKg: s.targetWeightKg,
+              });
+            }
+          }
+        }
+        if (exerciseRows.length > 0) await tx.workoutDayExercise.createMany({ data: exerciseRows });
+        if (setRows.length > 0) await tx.workoutPlanSet.createMany({ data: setRows });
+
+        await tx.weeklyScheduleGeneration.upsert({
+          where: { userId_weekKey: { userId: admin.id, weekKey: currentWeekKey } },
+          create: {
+            userId: admin.id,
+            weekKey: currentWeekKey,
+            sourcePlanId: thisWeek.sourcePlanId,
+            sourcePlanName: thisWeek.sourcePlanName,
+            shuffleSeed: 0,
+            daysJson: thisWeek.days.map((d) => ({
+              dayOfWeek: d.dayOfWeek,
+              title: d.title,
+              isRestDay: d.isRestDay,
+              catalogItemIds: d.exercises.map((e) => e.catalogItemId),
+            })),
+          },
+          update: {
+            sourcePlanId: thisWeek.sourcePlanId,
+            sourcePlanName: thisWeek.sourcePlanName,
+            shuffleSeed: 0,
+            daysJson: thisWeek.days.map((d) => ({
+              dayOfWeek: d.dayOfWeek,
+              title: d.title,
+              isRestDay: d.isRestDay,
+              catalogItemIds: d.exercises.map((e) => e.catalogItemId),
+            })),
+          },
+        });
+      },
+      { timeout: 30_000 },
+    );
+  }
+
+  const nextWeekKey = getNextIsoWeekKey(currentWeekKey);
+  const weekAfterKey = getNextIsoWeekKey(nextWeekKey);
+
+  const nextWeek = generateWeeklySchedule({
+    weekKey: nextWeekKey,
     plans: planNodes,
     catalog: catalogNodes,
     config: engineConfig,
     recentWeeks,
     userHistoryWeightByCatalogId: weightMap,
-    advancePlan: false,
+    advancePlan: true,
   });
 
-  // Materialize thisWeek into admin's WorkoutDay + WeeklyScheduleGeneration
-  await prisma.$transaction(
-    async (tx) => {
-      const existingDays = await tx.workoutDay.findMany({ where: { userId: admin.id }, select: { id: true, dayOfWeek: true } });
-      const dayIdByWeek = new Map(existingDays.map((d) => [d.dayOfWeek, d.id]));
-
-      await tx.workoutPlanSet.deleteMany({ where: { workoutDayExercise: { workoutDay: { userId: admin.id } } } });
-      await tx.workoutDayExercise.deleteMany({ where: { workoutDay: { userId: admin.id } } });
-
-      const exerciseRows = [];
-      const setRows = [];
-      for (const genDay of thisWeek.days) {
-        const workoutDayId = dayIdByWeek.get(genDay.dayOfWeek);
-        if (!workoutDayId) continue;
-
-        await tx.workoutDay.update({
-          where: { id: workoutDayId },
-          data: { title: genDay.title, isRestDay: genDay.isRestDay || genDay.exercises.length === 0 },
-        });
-
-        if (genDay.isRestDay) continue;
-        for (const [orderIndex, exItem] of genDay.exercises.entries()) {
-          const wdeId = randomUUID();
-          exerciseRows.push({
-            id: wdeId,
-            workoutDayId,
-            catalogItemId: exItem.catalogItemId,
-            orderIndex,
-            note: exItem.note,
-          });
-          for (const s of exItem.sets) {
-            setRows.push({
-              id: randomUUID(),
-              workoutDayExerciseId: wdeId,
-              setIndex: s.setIndex,
-              intensityPercent: s.intensityPercent,
-              targetReps: s.targetReps,
-              targetWeightKg: s.targetWeightKg,
-            });
-          }
-        }
-      }
-      if (exerciseRows.length > 0) await tx.workoutDayExercise.createMany({ data: exerciseRows });
-      if (setRows.length > 0) await tx.workoutPlanSet.createMany({ data: setRows });
-
-      await tx.weeklyScheduleGeneration.upsert({
-        where: { userId_weekKey: { userId: admin.id, weekKey: currentWeekKey } },
-        create: {
-          userId: admin.id,
-          weekKey: currentWeekKey,
-          sourcePlanId: thisWeek.sourcePlanId,
-          sourcePlanName: thisWeek.sourcePlanName,
-          shuffleSeed: 0,
-          daysJson: thisWeek.days.map((d) => ({
-            dayOfWeek: d.dayOfWeek,
-            title: d.title,
-            isRestDay: d.isRestDay,
-            catalogItemIds: d.exercises.map((e) => e.catalogItemId),
-          })),
-        },
-        update: {
-          sourcePlanId: thisWeek.sourcePlanId,
-          sourcePlanName: thisWeek.sourcePlanName,
-          shuffleSeed: 0,
-          daysJson: thisWeek.days.map((d) => ({
-            dayOfWeek: d.dayOfWeek,
-            title: d.title,
-            isRestDay: d.isRestDay,
-            catalogItemIds: d.exercises.map((e) => e.catalogItemId),
-          })),
-        },
-      });
-    },
-    { timeout: 30_000 },
-  );
-
-  // Preview nextWeek
-  const nextWeekKey = getNextIsoWeekKey(currentWeekKey);
-  const thisWeekSnap = {
-    weekKey: currentWeekKey,
-    sourcePlanId: thisWeek.sourcePlanId,
-    days: thisWeek.days.map((d) => ({
+  const nextWeekSnap = {
+    weekKey: nextWeek.weekKey,
+    sourcePlanId: nextWeek.sourcePlanId,
+    days: nextWeek.days.map((d) => ({
       dayOfWeek: d.dayOfWeek,
       title: d.title,
       isRestDay: d.isRestDay,
       catalogItemIds: d.exercises.map((e) => e.catalogItemId),
     })),
   };
-  const nextWeek = generateWeeklySchedule({
-    weekKey: nextWeekKey,
+
+  const weekAfter = generateWeeklySchedule({
+    weekKey: weekAfterKey,
     plans: planNodes,
     catalog: catalogNodes,
     config: {
       ...engineConfig,
-      currentPlanId: thisWeek.sourcePlanId,
-      weeksOnCurrentPlan: thisWeek.nextWeeksOnCurrentPlan,
-      rotationCursor: thisWeek.nextCursor,
+      currentPlanId: nextWeek.sourcePlanId,
+      weeksOnCurrentPlan: nextWeek.nextWeeksOnCurrentPlan,
+      rotationCursor: nextWeek.nextCursor,
     },
-    recentWeeks: [thisWeekSnap, ...recentWeeks],
+    recentWeeks: [nextWeekSnap, ...recentWeeks],
     userHistoryWeightByCatalogId: weightMap,
     advancePlan: true,
   });
 
-  console.log(`Seeded ${createdPlans.length} plans for user "${admin.email}".`);
-  console.log(`\n=== THIS WEEK (${thisWeek.weekKey}) | Plan: ${thisWeek.sourcePlanName} ===`);
-  console.log(`Stats: swapped=${thisWeek.stats.swappedCount}, sameWeekDups=${thisWeek.stats.sameWeekDuplicateCount}, lastWeekSameDay=${thisWeek.stats.sameDayLastWeekRepeatCount}`);
-  for (const d of thisWeek.days.filter((x) => !x.isRestDay)) {
-    console.log(`  DOW ${d.dayOfWeek} (${d.title}): ${d.exercises.map((e) => e.name + (e.wasSwapped ? "*" : "")).join(" | ")}`);
-  }
-
-  console.log(`\n=== NEXT WEEK (${nextWeek.weekKey}) | Plan: ${nextWeek.sourcePlanName} ===`);
-  console.log(`Stats: swapped=${nextWeek.stats.swappedCount}, sameWeekDups=${nextWeek.stats.sameWeekDuplicateCount}, lastWeekSameDay=${nextWeek.stats.sameDayLastWeekRepeatCount}`);
-  for (const d of nextWeek.days.filter((x) => !x.isRestDay)) {
-    console.log(`  DOW ${d.dayOfWeek} (${d.title}): ${d.exercises.map((e) => e.name + (e.wasSwapped ? "*" : "")).join(" | ")}`);
+  console.log(`Seeded ${createdPlans.length} multi-split plans for "${admin.email}" (plansOnly=${plansOnly}, allowDayShuffle=true).`);
+  for (const label of [
+    { name: `PROJECTED NEXT WEEK (${nextWeek.weekKey})`, data: nextWeek },
+    { name: `PROJECTED WEEK AFTER (${weekAfter.weekKey})`, data: weekAfter },
+  ]) {
+    console.log(`\n=== ${label.name} | Plan: ${label.data.sourcePlanName} ===`);
+    console.log(
+      `Stats: swapped=${label.data.stats.swappedCount}, dayShuffled=${label.data.stats.dayShuffled}, sameWeekDups=${label.data.stats.sameWeekDuplicateCount}, lastWeekSameDay=${label.data.stats.sameDayLastWeekRepeatCount}`,
+    );
+    for (const d of label.data.days) {
+      console.log(`  DOW ${d.dayOfWeek} (${d.title}): ${d.isRestDay ? "Nghỉ" : d.exercises.map((e) => e.name).join(" | ")}`);
+    }
   }
 }
 

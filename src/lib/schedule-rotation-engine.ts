@@ -158,55 +158,126 @@ export function isTierCompatible(sourceTier: ExerciseTier, candidateTier: Exerci
   return candidateTier === "isolation";
 }
 
-function getRecoveryFamily(muscleGroup: string | null | undefined, movementPattern?: string): string {
-  const norm = (muscleGroup || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+const DAY_FULL_LABELS: Record<number, string> = {
+  0: "Chủ nhật",
+  1: "Thứ 2",
+  2: "Thứ 3",
+  3: "Thứ 4",
+  4: "Thứ 5",
+  5: "Thứ 6",
+  6: "Thứ 7",
+};
 
+export function rewriteDayTitleForWeekday(originalTitle: string, newDayOfWeek: number): string {
+  const dayLabel = DAY_FULL_LABELS[newDayOfWeek] ?? `Thứ ${newDayOfWeek + 1}`;
+  const stripped = originalTitle.replace(/^(Thứ\s+[2-7]|Chủ\s+nhật)\s*[-·:]\s*/i, "").trim();
+  return stripped ? `${dayLabel} - ${stripped}` : dayLabel;
+}
+
+function getRecoveryFamily(muscleGroup: string | null | undefined, movementPattern?: string): string {
   if (
-    norm.includes("dui") ||
-    norm.includes("mong") ||
-    norm.includes("chan") ||
-    norm.includes("bap chan") ||
     movementPattern?.startsWith("knee_") ||
     movementPattern?.startsWith("unilateral_leg") ||
     movementPattern?.startsWith("quad_") ||
     movementPattern?.startsWith("hip_hinge") ||
     movementPattern?.startsWith("hamstring_") ||
     movementPattern?.startsWith("glute_") ||
+    movementPattern === "adductor_abductor" ||
     movementPattern === "calf_isolation"
   ) {
     return "lower";
   }
 
-  if (norm.includes("nguc") || norm.includes("vai") || norm.includes("tay sau")) {
-    return "push";
+  if (movementPattern?.startsWith("horizontal_press") || movementPattern === "chest_isolation_fly") {
+    return "chest";
   }
 
-  if (norm.includes("lung") || norm.includes("xo") || norm.includes("tay truoc") || norm.includes("cau vai")) {
-    return "pull";
+  if (
+    movementPattern === "vertical_pull" ||
+    movementPattern === "horizontal_pull_row" ||
+    movementPattern === "lat_isolation" ||
+    movementPattern === "trap_shrug" ||
+    movementPattern === "lower_back_extension"
+  ) {
+    return "back";
   }
 
-  if (norm.includes("bung") || norm.includes("lien suon")) {
+  if (
+    movementPattern === "vertical_press" ||
+    movementPattern === "lateral_delt_isolation" ||
+    movementPattern === "front_delt_isolation" ||
+    movementPattern === "rear_delt_isolation"
+  ) {
+    return "shoulders";
+  }
+
+  if (
+    movementPattern?.startsWith("biceps_") ||
+    movementPattern?.startsWith("triceps_") ||
+    movementPattern === "forearm_grip"
+  ) {
+    return "arms";
+  }
+
+  if (movementPattern?.startsWith("core_")) {
     return "core";
   }
+
+  const norm = (muscleGroup || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+  if (norm.includes("dui") || norm.includes("mong") || norm.includes("chan") || norm.includes("bap chan")) {
+    return "lower";
+  }
+  if (norm.includes("nguc")) return "chest";
+  if (norm.includes("lung") || norm.includes("xo") || norm.includes("cau vai")) return "back";
+  if (norm.includes("vai")) return "shoulders";
+  if (norm.includes("tay")) return "arms";
+  if (norm.includes("bung") || norm.includes("lien suon")) return "core";
 
   return norm || "general";
 }
 
+function summarizeMajorFamilies(familyCounts: Map<string, number>): Set<string> {
+  const major = new Set<string>();
+  for (const [family, count] of familyCounts.entries()) {
+    if (count >= 2) {
+      major.add(family);
+    }
+  }
+  if (major.size > 0) {
+    return major;
+  }
+  return new Set(familyCounts.keys());
+}
+
 function getDayPrimaryFamilies(day: PlanDayNode, catalogById: Map<string, CatalogExerciseNode>): Set<string> {
-  const families = new Set<string>();
+  const counts = new Map<string, number>();
   for (const exercise of day.exercises) {
     const item = catalogById.get(exercise.catalogItemId);
     if (!item) continue;
     const family = getRecoveryFamily(item.muscleGroup, item.movementPattern);
     if (family !== "core") {
-      families.add(family);
+      counts.set(family, (counts.get(family) ?? 0) + 1);
     }
   }
-  return families;
+  return summarizeMajorFamilies(counts);
+}
+
+function getCatalogIdsPrimaryFamilies(catalogItemIds: string[], catalogById: Map<string, CatalogExerciseNode>): Set<string> {
+  const counts = new Map<string, number>();
+  for (const id of catalogItemIds) {
+    const item = catalogById.get(id);
+    if (!item) continue;
+    const family = getRecoveryFamily(item.muscleGroup, item.movementPattern);
+    if (family !== "core") {
+      counts.set(family, (counts.get(family) ?? 0) + 1);
+    }
+  }
+  return summarizeMajorFamilies(counts);
 }
 
 function countAdjacentOverlap(
@@ -217,12 +288,25 @@ function countAdjacentOverlap(
 
   for (let i = 0; i < DAY_ORDER.length; i += 1) {
     const a = byDow.get(DAY_ORDER[i]);
-    const b = byDow.get(DAY_ORDER[(i + 1) % DAY_ORDER.length]);
-    if (!a || !b || a.size === 0 || b.size === 0) continue;
+    if (!a || a.size === 0) continue;
 
-    for (const family of a) {
-      if (b.has(family)) {
-        penalty += family === "lower" ? 4 : 2;
+    // Distance 1 (consecutive days around the 7-day circle): never stack same big muscle group
+    const next1 = byDow.get(DAY_ORDER[(i + 1) % DAY_ORDER.length]);
+    if (next1 && next1.size > 0) {
+      for (const family of a) {
+        if (next1.has(family)) {
+          penalty += family === "lower" ? 6 : family === "chest" || family === "back" ? 4 : 2;
+        }
+      }
+    }
+
+    // Distance 2 (48h spacing): prefer 72h spacing for major muscle groups when possible
+    const next2 = byDow.get(DAY_ORDER[(i + 2) % DAY_ORDER.length]);
+    if (next2 && next2.size > 0) {
+      for (const family of a) {
+        if (next2.has(family)) {
+          penalty += family === "lower" ? 2.5 : family === "chest" || family === "back" ? 1.5 : 0.5;
+        }
       }
     }
   }
@@ -362,6 +446,9 @@ export function shuffleTrainingDaysSafely({
   }
 
   const prevTitleByDow = new Map(previousWeekDays.map((day) => [day.dayOfWeek, day.title]));
+  const prevFamiliesByDow = new Map(
+    previousWeekDays.map((day) => [day.dayOfWeek, getCatalogIdsPrimaryFamilies(day.catalogItemIds, catalogById)]),
+  );
   const permutations = generatePermutations(trainingSlots);
 
   let bestScore = -Infinity;
@@ -383,7 +470,8 @@ export function shuffleTrainingDaysSafely({
 
     const overlapPenalty = countAdjacentOverlap(slotAssignments);
     let unchangedCount = 0;
-    let sameAsLastWeekCount = 0;
+    let sameTitleAsLastWeekCount = 0;
+    let sameFamilyAsLastWeekPenalty = 0;
 
     for (const assignment of slotAssignments) {
       if (assignment.sourceDay.exercises.length === 0) continue;
@@ -391,13 +479,26 @@ export function shuffleTrainingDaysSafely({
         unchangedCount += 1;
       }
       if (prevTitleByDow.get(assignment.dayOfWeek) === assignment.sourceDay.title) {
-        sameAsLastWeekCount += 1;
+        sameTitleAsLastWeekCount += 1;
+      }
+      const prevFams = prevFamiliesByDow.get(assignment.dayOfWeek);
+      if (prevFams && prevFams.size > 0) {
+        for (const fam of assignment.families) {
+          if (prevFams.has(fam)) {
+            sameFamilyAsLastWeekPenalty += fam === "lower" ? 80 : 50;
+          }
+        }
       }
     }
 
     const permKey = perm.map((day) => day.dayOfWeek).join(",");
     const tie = hashStringToUnit(`${userId}:${weekKey}:dayshuffle:${shuffleSeed}:${permKey}`);
-    const score = -overlapPenalty * 100 - sameAsLastWeekCount * 20 - unchangedCount * 5 + tie;
+    const score =
+      -overlapPenalty * 100 -
+      sameFamilyAsLastWeekPenalty -
+      sameTitleAsLastWeekCount * 20 -
+      unchangedCount * 5 +
+      tie;
 
     if (score > bestScore) {
       bestScore = score;
@@ -794,7 +895,10 @@ export function generateWeeklySchedule({
     generatedDays.push({
       dayOfWeek,
       sourceDayOfWeek: sourceDay.dayOfWeek,
-      title: sourceDay.title,
+      title:
+        sourceDay.dayOfWeek !== dayOfWeek
+          ? rewriteDayTitleForWeekday(sourceDay.title, dayOfWeek)
+          : sourceDay.title,
       isRestDay: false,
       exercises: dayExercises,
     });

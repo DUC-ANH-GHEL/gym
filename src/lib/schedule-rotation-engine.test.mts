@@ -380,3 +380,57 @@ test("keeps unique movementPattern exercise instead of falling back to another p
   const fri = result.days.find((d) => d.dayOfWeek === 5)!;
   assert.equal(fri.exercises[0].catalogItemId, "shrug");
 });
+
+test("allowDayShuffle moves Legs off last week's Wed/Sat weekdays with 72h recovery and rewrites weekday titles cleanly", () => {
+  const sixDayPpl: UserPlanNode = {
+    id: "ppl-6",
+    name: "PPL 6",
+    isActiveInRotation: true,
+    rotationOrder: 0,
+    days: [
+      { dayOfWeek: 1, title: "Thứ 2 - PUSH A", isRestDay: false, exercises: [{ catalogItemId: "bench", orderIndex: 0, isPinned: false, note: null, sets: [] }] },
+      { dayOfWeek: 2, title: "Thứ 3 - PULL A", isRestDay: false, exercises: [{ catalogItemId: "pulldown", orderIndex: 0, isPinned: false, note: null, sets: [] }] },
+      makeLegDay(3, "Thứ 4 - LEGS A"),
+      { dayOfWeek: 4, title: "Thứ 5 - PUSH B", isRestDay: false, exercises: [{ catalogItemId: "db-bench", orderIndex: 0, isPinned: false, note: null, sets: [] }] },
+      { dayOfWeek: 5, title: "Thứ 6 - PULL B", isRestDay: false, exercises: [{ catalogItemId: "pullup", orderIndex: 0, isPinned: false, note: null, sets: [] }] },
+      makeLegDay(6, "Thứ 7 - LEGS B"),
+      { dayOfWeek: 0, title: "Chủ nhật - Nghỉ", isRestDay: true, exercises: [] },
+    ],
+  };
+
+  const result = generateWeeklySchedule({
+    weekKey: "2026-W52",
+    plans: [sixDayPpl],
+    catalog: CATALOG,
+    config: baseConfig({ currentPlanId: "ppl-6", allowDayShuffle: true }),
+    recentWeeks: [
+      {
+        weekKey: "2026-W51",
+        sourcePlanId: "ppl-6",
+        days: [
+          { dayOfWeek: 1, title: "Thứ 2 - PUSH A", isRestDay: false, catalogItemIds: ["bench"] },
+          { dayOfWeek: 2, title: "Thứ 3 - PULL A", isRestDay: false, catalogItemIds: ["pulldown"] },
+          { dayOfWeek: 3, title: "Thứ 4 - LEGS A", isRestDay: false, catalogItemIds: ["squat", "rdl", "leg-ext", "lying-curl", "standing-calf"] },
+          { dayOfWeek: 4, title: "Thứ 5 - PUSH B", isRestDay: false, catalogItemIds: ["db-bench"] },
+          { dayOfWeek: 5, title: "Thứ 6 - PULL B", isRestDay: false, catalogItemIds: ["pullup"] },
+          { dayOfWeek: 6, title: "Thứ 7 - LEGS B", isRestDay: false, catalogItemIds: ["hack-squat", "stiff-dl", "sissy-squat", "seated-curl", "seated-calf"] },
+          { dayOfWeek: 0, title: "Chủ nhật - Nghỉ", isRestDay: true, catalogItemIds: [] },
+        ],
+      },
+    ],
+  });
+
+  const legDays = result.days.filter((d) => d.title.includes("LEGS"));
+  assert.equal(legDays.length, 2);
+  const legDows = legDays.map((d) => d.dayOfWeek);
+  // Neither leg day stayed on Wed (3) or Sat (6)
+  assert.equal(legDows.includes(3), false, `Legs stayed on Wed: ${legDows}`);
+  assert.equal(legDows.includes(6), false, `Legs stayed on Sat: ${legDows}`);
+  // Spaced 3 days apart around the 6-day cycle (1 & 4, or 2 & 5)
+  assert.equal(Math.abs(legDows[0] - legDows[1]), 3);
+  // Weekday prefix rewritten cleanly (no double "Thứ 2 - Thứ 4 - ...")
+  for (const d of legDays) {
+    const matches = d.title.match(/Thứ\s+[2-7]/g) ?? [];
+    assert.equal(matches.length, 1, `Duplicate weekday prefix in title: ${d.title}`);
+  }
+});
