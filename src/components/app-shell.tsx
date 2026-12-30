@@ -31,7 +31,7 @@ export function AppShell({ children, todayFit = false }: { children: ReactNode; 
   const pathname = usePathname();
   const isAdminRoute = pathname.startsWith("/admin");
   const shellClassName = todayFit
-    ? "mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#0A0B0D] px-3 pb-[calc(64px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+6px)] text-[#F9FAFB]"
+    ? "mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#0A0B0D] px-3 pb-[calc(64px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+16px)] text-[#F9FAFB]"
     : `mx-auto min-h-dvh w-full ${isAdminRoute ? "max-w-[1280px]" : "max-w-[480px]"} bg-[#0A0B0D] px-4 pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+18px)] text-[#F9FAFB]`;
   const mainClassName = todayFit ? "mx-auto flex h-full min-h-0 w-full max-w-[480px] flex-col gap-2 overflow-hidden" : "space-y-4";
   const navClassName =
