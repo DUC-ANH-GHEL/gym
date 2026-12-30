@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
@@ -23,7 +24,10 @@ export default async function HistoryDetailPage({ params }: { params: Promise<{ 
 
   return (
     <AppShell>
-      <PageHeader title={workoutLog.title || "Chi tiết lịch sử"} description="Xem lại buổi tập cũ." />
+      <Link href="/history" className="inline-flex min-h-[36px] items-center text-[13px] font-black text-[#C8F31D]">
+        ← Tiến độ
+      </Link>
+      <PageHeader title={workoutLog.title || "Chi tiết buổi tập"} description="Xem lại mức tạ và số lần đã tập." />
       <div className="space-y-4">
         {workoutLog.exerciseLogs.map((exercise) => (
           <AppCard key={exercise.id} className="space-y-3">

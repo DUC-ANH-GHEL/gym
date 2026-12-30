@@ -17,8 +17,8 @@ const navItems = [
   },
   {
     href: "/history",
-    label: "Lịch sử",
-    icon: "M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4",
+    label: "Tiến độ",
+    icon: "M4 19h16M7 15l3-4 4 2 4-6",
   },
   {
     href: "/profile",
@@ -44,7 +44,7 @@ export function AppShell({ children, todayFit = false }: { children: ReactNode; 
       <nav className={navClassName}>
         <div className="grid grid-cols-4 gap-1">
           {navItems.map((item) => {
-            const active = pathname === item.href;
+            const active = pathname === item.href || (item.href !== "/today" && pathname.startsWith(`${item.href}/`));
 
             return (
               <Link
