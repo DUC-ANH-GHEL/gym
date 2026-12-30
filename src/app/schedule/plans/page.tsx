@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
-import { AppButton, AppCard, AppInput, AppSelect, AppTextarea, PendingButton } from "@/components/ui";
+import { RotationConfigForm } from "@/components/rotation-config-form";
+import { AppButton, AppCard, AppInput, AppTextarea, PendingButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { formatIsoWeekLabel } from "@/lib/date";
 import {
@@ -47,25 +48,6 @@ const FULL_DAY_NAMES: Record<number, string> = {
   5: "Thứ 6",
   6: "Thứ 7",
 };
-
-const MODE_OPTIONS = [
-  { value: "HYBRID", label: "Kết hợp: Luân phiên lịch + Xoay bài chuẩn khoa học (Khuyên dùng)" },
-  { value: "EXERCISE_ROTATION", label: "Giữ 1 khung lịch, xoay bài thông minh (chống trùng trong tuần & tuần trước)" },
-  { value: "PLAN_ROTATION", label: "Chỉ luân phiên giữa các lịch đã nạp theo tuần" },
-  { value: "STATIC", label: "Tắt xoay (dùng lịch tuần cố định)" },
-] as const;
-
-const INTENSITY_OPTIONS = [
-  { value: "BALANCED", label: "Cân bằng — Xoay trong nhóm 3-4 bài tốt nhất để giữ tăng tạ" },
-  { value: "CONSERVATIVE", label: "Giữ bài chính — Giữ cố định Compound nặng, chỉ xoay bài phụ" },
-  { value: "VARIETY", label: "Đa dạng tối đa — Xoay rộng mọi biến thể tương đương trong kho" },
-] as const;
-
-const SOURCE_OPTIONS = [
-  { value: "PLANS_THEN_CATALOG", label: "Ưu tiên bài trong các lịch đã nạp, thiếu lấy thêm từ kho bài" },
-  { value: "PLANS_ONLY", label: "Chỉ trộn chéo bài nằm trong các lịch bạn đã nạp" },
-  { value: "CATALOG", label: "Lấy tự do trong toàn bộ kho bài tương đương" },
-] as const;
 
 function getFirstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -285,108 +267,8 @@ export default async function SchedulePlansPage({
           </details>
         </section>
 
-        <section className="space-y-3 rounded-[22px] border border-[#1F2329] bg-[#14161A] p-4">
-          <div>
-            <h2 className="text-[18px] font-black text-[#F4F5F7]">Cấu hình Xoay vòng & Xáo trộn</h2>
-            <p className="mt-1 text-[12px] leading-5 text-[#8B919B]">
-              Hệ thống chỉ đổi bài cùng kiểu chuyển động & hạng độ nặng (Compound chính không bị tụt xuống Isolation).
-            </p>
-          </div>
-
-          <form action={saveRotationConfigAction} className="space-y-3">
-            <label className="block space-y-1">
-              <span className="text-[12px] font-bold text-[#B6BBC4]">Chế độ hoạt động</span>
-              <AppSelect name="mode" defaultValue={config.mode}>
-                {MODE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </AppSelect>
-            </label>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1">
-                <span className="text-[12px] font-bold text-[#B6BBC4]">Thứ tự luân phiên lịch</span>
-                <AppSelect name="planOrderMode" defaultValue={config.planOrderMode}>
-                  <option value="SEQUENTIAL">Tuần tự (A → B → C)</option>
-                  <option value="SHUFFLED">Xáo ngẫu nhiên (không lặp liền kề)</option>
-                </AppSelect>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[12px] font-bold text-[#B6BBC4]">Đổi lịch mỗi</span>
-                <AppSelect name="weeksPerPlan" defaultValue={String(config.weeksPerPlan)}>
-                  <option value="1">1 tuần</option>
-                  <option value="2">2 tuần</option>
-                  <option value="3">3 tuần</option>
-                  <option value="4">4 tuần</option>
-                </AppSelect>
-              </label>
-            </div>
-
-            <label className="block space-y-1">
-              <span className="text-[12px] font-bold text-[#B6BBC4]">Mức độ xoay bài (Progressive Overload)</span>
-              <AppSelect name="variationIntensity" defaultValue={config.variationIntensity}>
-                {INTENSITY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </AppSelect>
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-[12px] font-bold text-[#B6BBC4]">Nguồn lấy bài khi xoay</span>
-              <AppSelect name="exerciseSource" defaultValue={config.exerciseSource}>
-                {SOURCE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </AppSelect>
-            </label>
-
-            <div className="space-y-2 pt-1">
-              <label className="flex min-h-[44px] items-center gap-3 rounded-[14px] border border-[#1F2329] bg-[#0A0B0D] px-3 py-2 text-[13px] font-bold text-[#F4F5F7]">
-                <input type="checkbox" name="avoidSameWeekDuplicates" defaultChecked={config.avoidSameWeekDuplicates} className="h-5 w-5 accent-[#C8F31D]" />
-                Khử trùng trong cùng tuần (VD: Chân T4 khác Chân T7)
-              </label>
-
-              <label className="flex min-h-[44px] items-center gap-3 rounded-[14px] border border-[#1F2329] bg-[#0A0B0D] px-3 py-2 text-[13px] font-bold text-[#F4F5F7]">
-                <input type="checkbox" name="avoidLastWeekSameDay" defaultChecked={config.avoidLastWeekSameDay} className="h-5 w-5 accent-[#C8F31D]" />
-                Tránh lặp lại đúng bài của thứ đó tuần trước
-              </label>
-
-              <label className="flex min-h-[44px] items-center gap-3 rounded-[14px] border border-[#1F2329] bg-[#0A0B0D] px-3 py-2 text-[13px] font-bold text-[#F4F5F7]">
-                <input type="checkbox" name="allowDayShuffle" defaultChecked={config.allowDayShuffle} className="h-5 w-5 accent-[#C8F31D]" />
-                Xáo thứ tự buổi giữa các tuần (tự giữ nghỉ ≥48h giữa 2 buổi cùng nhóm cơ)
-              </label>
-
-              <label className="flex min-h-[44px] items-center gap-3 rounded-[14px] border border-[#1F2329] bg-[#0A0B0D] px-3 py-2 text-[13px] font-bold text-[#F4F5F7]">
-                <input type="checkbox" name="autoRotateWeekly" defaultChecked={config.autoRotateWeekly} className="h-5 w-5 accent-[#C8F31D]" />
-                Tự động sinh & cập nhật lịch khi sang Thứ 2 tuần mới
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 pt-2">
-              <PendingButton
-                name="applyNow"
-                value="1"
-                className="min-h-[48px] w-full rounded-[16px] bg-[#C8F31D] px-4 text-[15px] font-black text-[#0A0B0D] active:scale-[0.99]"
-                pendingLabel="Đang áp dụng..."
-              >
-                Lưu & áp dụng ngay cho tuần này
-              </PendingButton>
-              <PendingButton
-                name="applyNow"
-                value="0"
-                className="min-h-[44px] w-full rounded-[14px] border border-[#2A2F36] bg-[#0A0B0D] px-4 text-[13px] font-bold text-[#B6BBC4]"
-                pendingLabel="Đang lưu..."
-              >
-                Chỉ lưu cấu hình (áp dụng từ tuần sau)
-              </PendingButton>
-            </div>
-          </form>
+        <section className="space-y-3 rounded-[22px] border border-[#1F2329] bg-[#131519] p-4">
+          <RotationConfigForm config={config} saveAction={saveRotationConfigAction} />
         </section>
 
         <section className="space-y-3">

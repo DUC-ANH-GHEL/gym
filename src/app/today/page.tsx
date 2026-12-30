@@ -181,6 +181,7 @@ function ProgressStrip({
   activeExerciseId,
   completedSets,
   exercises,
+  hideFinishButton = false,
   restDueAtMs,
   restLock,
   totalSets,
@@ -189,12 +190,13 @@ function ProgressStrip({
   activeExerciseId: string | null;
   completedSets: number;
   exercises: ProgressExerciseItem[];
+  hideFinishButton?: boolean;
   restDueAtMs: number | null;
   restLock: RestLock | null;
   totalSets: number;
   todayLogId: string | null;
 }) {
-  const allDone = Boolean(todayLogId) && totalSets > 0 && completedSets === totalSets;
+  const allDone = !hideFinishButton && Boolean(todayLogId) && totalSets > 0 && completedSets === totalSets;
 
   return (
     <div className="space-y-2">
@@ -698,12 +700,88 @@ async function getTodayPageData(params: SearchParams) {
     profile?.membershipStartDate && isGymFeeDueToday(profile.membershipStartDate.toISOString().slice(0, 10), todayKey),
   );
 
+  // Compute completion summary (total volume & new PRs) when all sets today are completed
+  const allDone = Boolean(todayLog?.id) && totalSets > 0 && completedSets === totalSets;
+  let completionSummary: {
+    totalVolumeKg: number;
+    newPrs: { name: string; previousKg: number; newKg: number; deltaKg: number }[];
+  } | null = null;
+
+  if (allDone && todayLog) {
+    let totalVolumeKg = 0;
+    const todayMaxByExercise: { catalogItemId: string | null; name: string; maxKg: number }[] = [];
+
+    for (const ex of todayLog.exerciseLogs) {
+      let maxKg = 0;
+      for (const s of ex.setLogs) {
+        const w = s.actualWeightKg ?? s.targetWeightKg ?? 0;
+        const r = s.actualReps ?? s.targetReps ?? 0;
+        if (w > maxKg) maxKg = w;
+        if (w > 0 && r > 0) totalVolumeKg += w * r;
+      }
+      if (maxKg > 0) {
+        todayMaxByExercise.push({ catalogItemId: ex.catalogItemId, name: ex.exerciseName, maxKg });
+      }
+    }
+
+    const catalogIds = todayMaxByExercise.map((e) => e.catalogItemId).filter((id): id is string => Boolean(id));
+    const priorLogs =
+      catalogIds.length > 0
+        ? await prisma.workoutExerciseLog.findMany({
+            where: {
+              workoutLogId: { not: todayLog.id },
+              workoutLog: { userId: user.id },
+              catalogItemId: { in: catalogIds },
+            },
+            select: {
+              catalogItemId: true,
+              setLogs: { select: { actualWeightKg: true } },
+            },
+          })
+        : [];
+
+    const prevMaxByCatalogId = new Map<string, number>();
+    for (const log of priorLogs) {
+      if (!log.catalogItemId) continue;
+      for (const s of log.setLogs) {
+        if (typeof s.actualWeightKg === "number" && s.actualWeightKg > 0) {
+          const cur = prevMaxByCatalogId.get(log.catalogItemId) ?? 0;
+          if (s.actualWeightKg > cur) prevMaxByCatalogId.set(log.catalogItemId, s.actualWeightKg);
+        }
+      }
+    }
+
+    const newPrs = todayMaxByExercise
+      .filter((item) => {
+        if (!item.catalogItemId) return false;
+        const prev = prevMaxByCatalogId.get(item.catalogItemId);
+        return typeof prev === "number" && prev > 0 && item.maxKg > prev;
+      })
+      .map((item) => {
+        const prev = prevMaxByCatalogId.get(item.catalogItemId!) ?? 0;
+        return {
+          name: item.name,
+          previousKg: prev,
+          newKg: item.maxKg,
+          deltaKg: Number((item.maxKg - prev).toFixed(1)),
+        };
+      })
+      .slice(0, 4);
+
+    completionSummary = {
+      totalVolumeKg: Math.round(totalVolumeKg),
+      newPrs,
+    };
+  }
+
   return {
     activeExerciseWithHistory,
     activeRow,
+    allDone,
     canDeferBusy,
     completedExercises,
     completedSets,
+    completionSummary,
     displayName,
     gymFeeDue,
     isRestDay,
@@ -726,10 +804,11 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
   const {
     activeExerciseWithHistory,
     activeRow,
+    allDone,
     canDeferBusy,
     completedExercises,
     completedSets,
-    displayName,
+    completionSummary,
     gymFeeDue,
     isRestDay,
     pageTitle,
@@ -744,6 +823,8 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
     totalSets,
     workoutDay,
   } = await getTodayPageData(params);
+
+  const showCompletionSummary = Boolean(allDone && completionSummary && !params.exercise);
 
   const progressExercises: ProgressExerciseItem[] = rows.map((row) => ({
     id: row.exerciseLogId ?? row.workoutDayExerciseId,
@@ -782,6 +863,7 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
           activeExerciseId={activeProgressExerciseId}
           completedSets={completedSets}
           exercises={progressExercises}
+          hideFinishButton={showCompletionSummary}
           restDueAtMs={restLock?.dueAtMs ?? null}
           restLock={activeRow ? null : restLock}
           totalSets={totalSets}
@@ -828,7 +910,77 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
             />
           ) : null}
 
-          {activeRow ? (
+          {showCompletionSummary && completionSummary && todayLogId ? (
+            <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-4">
+              <section className="space-y-3 rounded-[24px] border border-[#C8F31D]/40 bg-gradient-to-b from-[#1D2B0B] via-[#131811] to-[#131519] p-5 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#C8F31D] text-[26px] shadow-[0_0_24px_rgba(200,243,29,0.35)]">
+                  🏆
+                </div>
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-[#C8F31D]">Xong hết bài hôm nay!</p>
+                  <h2 className="mt-1 text-[21px] font-black leading-tight text-[#F9FAFB]">{workoutDay.title || pageTitle}</h2>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  <div className="rounded-[14px] border border-white/5 bg-black/35 p-2.5">
+                    <p className="text-[18px] font-black tabular-nums text-[#C8F31D]">
+                      {completedExercises}/{rows.length}
+                    </p>
+                    <p className="text-[10px] font-bold text-[#9CA3AF]">Bài tập</p>
+                  </div>
+                  <div className="rounded-[14px] border border-white/5 bg-black/35 p-2.5">
+                    <p className="text-[18px] font-black tabular-nums text-[#F9FAFB]">{completedSets}</p>
+                    <p className="text-[10px] font-bold text-[#9CA3AF]">Tổng set</p>
+                  </div>
+                  <div className="rounded-[14px] border border-white/5 bg-black/35 p-2.5">
+                    <p className="text-[18px] font-black tabular-nums text-[#F9FAFB]">
+                      {completionSummary.totalVolumeKg.toLocaleString("vi-VN")}
+                    </p>
+                    <p className="text-[10px] font-bold text-[#9CA3AF]">Volume (kg)</p>
+                  </div>
+                </div>
+              </section>
+
+              {completionSummary.newPrs.length > 0 ? (
+                <section className="space-y-2 rounded-[20px] border border-[#1F2329] bg-[#131519] p-3.5">
+                  <h3 className="text-[13px] font-black text-[#F9FAFB]">
+                    🔥 Kỷ lục mới hôm nay ({completionSummary.newPrs.length} bài)
+                  </h3>
+                  <div className="space-y-2">
+                    {completionSummary.newPrs.map((pr) => (
+                      <div
+                        key={pr.name}
+                        className="flex items-center justify-between gap-2 rounded-[14px] border border-[#C8F31D]/30 bg-[#17210D] px-3 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-black text-[#F9FAFB]">{pr.name}</p>
+                          <p className="text-[11px] font-semibold text-[#9CA3AF]">
+                            Trước đó: {formatWorkoutWeightKg(pr.previousKg)} kg
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-[14px] font-black tabular-nums text-[#C8F31D]">
+                            {formatWorkoutWeightKg(pr.newKg)} kg
+                          </p>
+                          <p className="text-[10px] font-black text-[#D9F99D]">+{formatWorkoutWeightKg(pr.deltaKg)} kg PR</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              <form action={finishWorkoutAction} className="mt-auto">
+                <input type="hidden" name="workoutLogId" value={todayLogId} />
+                <PendingButton
+                  className="min-h-[54px] w-full rounded-[16px] bg-[#C8F31D] px-5 py-2.5 text-[16px] font-black text-[#0A0B0D] active:scale-[0.98]"
+                  pendingLabel={TEXT.finishing}
+                >
+                  ✓ {TEXT.finish} buổi tập
+                </PendingButton>
+              </form>
+            </div>
+          ) : activeRow ? (
             <CurrentExerciseCard
               busyIds={params.busyIds}
               busyNotice={params.busyNotice}

@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -627,4 +628,34 @@ export async function deferBusyTodayExerciseAction(formData: FormData): Promise<
   });
 
   redirect(`/today?${params.toString()}`);
+}
+
+export async function updateHistoryExerciseWeightAction(formData: FormData) {
+  const user = await requireUser();
+  const exerciseLogId = String(formData.get("exerciseLogId") || "");
+  const workoutLogId = String(formData.get("workoutLogId") || "");
+  const rawWeight = parseNullableNumber(formData.get("actualWeightKg"));
+
+  if (!exerciseLogId || typeof rawWeight !== "number") {
+    return;
+  }
+
+  const nextWeight = clampWorkoutWeightKg(rawWeight);
+  const exerciseLog = await prisma.workoutExerciseLog.findFirst({
+    where: { id: exerciseLogId, workoutLog: { userId: user.id } },
+    select: { id: true, workoutLogId: true },
+  });
+
+  if (!exerciseLog) {
+    return;
+  }
+
+  await prisma.workoutSetLog.updateMany({
+    where: { workoutExerciseLogId: exerciseLog.id },
+    data: { actualWeightKg: nextWeight },
+  });
+
+  const targetLogId = workoutLogId || exerciseLog.workoutLogId;
+  revalidatePath(`/history/${targetLogId}`);
+  revalidatePath("/history");
 }
