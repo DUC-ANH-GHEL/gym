@@ -15,8 +15,9 @@ import {
 } from "@/lib/admin-template-actions";
 import { importWorkoutTemplatesAction } from "@/lib/admin-template-import";
 import { AdminRouteLinks } from "@/components/admin-route-links";
+import { AdminTemplatesToolbar } from "@/components/admin-templates-toolbar";
 import { AppShell } from "@/components/app-shell";
-import { AppButton, AppCard, AppInput, AppTextarea, PageHeader, PendingButton } from "@/components/ui";
+import { AppButton, AppCard, AppInput, AppTextarea, PendingButton } from "@/components/ui";
 import { TemplateDayCard } from "@/components/template-day-card";
 
 type SearchParams = {
@@ -70,7 +71,9 @@ function getTemplateStats(template: {
 }
 
 function getSortedDays<TDay extends { dayOfWeek: number }>(days: TDay[]) {
-  return [...days].sort((a, b) => DAY_ORDER.indexOf(a.dayOfWeek as (typeof DAY_ORDER)[number]) - DAY_ORDER.indexOf(b.dayOfWeek as (typeof DAY_ORDER)[number]));
+  return [...days].sort(
+    (a, b) => DAY_ORDER.indexOf(a.dayOfWeek as (typeof DAY_ORDER)[number]) - DAY_ORDER.indexOf(b.dayOfWeek as (typeof DAY_ORDER)[number]),
+  );
 }
 
 function parseSelectedDay(value: string | undefined) {
@@ -129,301 +132,227 @@ export default async function AdminTemplatesPage({
 
   return (
     <AppShell>
-      <PageHeader
-        title="Template lịch"
-        description="Tạo mẫu lịch tập để áp cho học viên trong một lần."
-        action={
-          <Link href="/admin/exercises" className="shrink-0 rounded-[14px] border border-[#1F2329] bg-[#14161A] px-4 py-3 text-[15px] font-semibold text-[#F4F5F7]">
-            Bài tập
-          </Link>
-        }
-      />
-      <AdminRouteLinks current="templates" />
+      <div className="space-y-4">
+        <AdminRouteLinks current="templates" />
 
-      {params?.error ? (
-        <p className="rounded-[14px] border border-[#7F1D1D] bg-[#3B0C0C] px-4 py-3 text-[14px] font-semibold leading-6 text-[#FCA5A5]">
-          {params.error === "duplicate"
-            ? "Ngày này đã có bài đó rồi. Chọn bài khác để thay."
-            : "Dữ liệu mẫu lịch chưa hợp lệ. Kiểm tra lại tên mẫu, ngày tập và thông số set."}
-        </p>
-      ) : null}
+        <AdminTemplatesToolbar
+          selectedTemplateId={selectedTemplate?.id ?? null}
+          createAction={saveWorkoutTemplateAction}
+          importAction={importWorkoutTemplatesAction}
+        />
 
-      {params?.importError ? (
-        <p className="rounded-[14px] border border-[#7F1D1D] bg-[#3B0C0C] px-4 py-3 text-[14px] font-semibold leading-6 text-[#FCA5A5]">
-          {params.importError === "file"
-            ? "Chưa chọn file hoặc file quá lớn (tối đa 2MB)."
-            : params.importError === "json"
-              ? "File không phải JSON hợp lệ."
-              : "File JSON sai định dạng. Hãy dùng file xuất từ nút Xuất JSON."}
-        </p>
-      ) : null}
-
-      {params?.imported ? (
-        <p className="rounded-[14px] border border-[#C8F31D]/35 bg-[#123522] px-4 py-3 text-[14px] font-black leading-6 text-[#C8F31D]">
-          Đã nhập {params.imported} mẫu mới
-          {Number(params.created) > 0 ? `, tự tạo ${params.created} bài mới trong kho bài tập` : ""}
-          {Number(params.skipped) > 0 ? `, bỏ qua ${params.skipped} bài thiếu tên` : ""}.
-        </p>
-      ) : null}
-
-      {addedCount > 0 && selectedDay ? (
-        <p className="rounded-[14px] border border-[#C8F31D]/35 bg-[#123522] px-4 py-3 text-[14px] font-black leading-6 text-[#C8F31D]">
-          Đã thêm {addedCount} bài vào {DAY_FULL_LABELS[selectedDay.dayOfWeek]}.
-        </p>
-      ) : null}
-
-      {params?.replaced === "1" && selectedDay ? (
-        <p className="rounded-[14px] border border-[#C8F31D]/35 bg-[#123522] px-4 py-3 text-[14px] font-black leading-6 text-[#C8F31D]">
-          Đã thay bài trong {DAY_FULL_LABELS[selectedDay.dayOfWeek]}. Lịch của học viên đang dùng mẫu này cũng đã được cập nhật.
-        </p>
-      ) : null}
-
-      <div className="grid grid-cols-2 gap-2">
-        <a
-          href="/api/admin/templates/export"
-          download
-          className="flex min-h-[44px] items-center justify-center rounded-[14px] border border-[#2A2F36] bg-[#14161A] px-3 text-[13px] font-black text-[#F4F5F7]"
-        >
-          Xuất JSON tất cả mẫu
-        </a>
-        {selectedTemplate ? (
-          <a
-            href={`/api/admin/templates/export?template=${encodeURIComponent(selectedTemplate.id)}`}
-            download
-            className="flex min-h-[44px] items-center justify-center rounded-[14px] border border-[#2A2F36] bg-[#14161A] px-3 text-[13px] font-black text-[#F4F5F7]"
-          >
-            Xuất mẫu đang chọn
-          </a>
-        ) : null}
-      </div>
-
-      <details className="rounded-[20px] border border-[#1F2329] bg-[#14161A] p-4">
-        <summary className="cursor-pointer list-none text-center text-[14px] font-black text-[#F4F5F7]">Nhập mẫu từ file JSON</summary>
-        <form action={importWorkoutTemplatesAction} className="mt-3 space-y-3">
-          <p className="text-[13px] leading-5 text-[#B6BBC4]">
-            Mẫu nhập vào luôn được thêm mới (trùng tên thì tự thêm số), không ghi đè mẫu đang có. Bài tập được nối theo slug hoặc tên trong kho; bài chưa có sẽ tự được tạo.
+        {params?.error ? (
+          <p className="rounded-[14px] border border-[#7F1D1D] bg-[#3B0C0C] px-4 py-3 text-[13px] font-semibold leading-5 text-[#FCA5A5]">
+            {params.error === "duplicate"
+              ? "Ngày này đã có bài đó rồi. Chọn bài khác để thay."
+              : "Dữ liệu mẫu lịch chưa hợp lệ. Kiểm tra lại tên mẫu, ngày tập và thông số set."}
           </p>
-          <input
-            type="file"
-            name="file"
-            accept="application/json,.json"
-            required
-            className="block w-full text-[13px] text-[#B6BBC4] file:mr-3 file:rounded-[12px] file:border-0 file:bg-[#1B1E23] file:px-3 file:py-2 file:text-[13px] file:font-black file:text-[#F4F5F7]"
-          />
-          <AppButton className="w-full bg-[#C8F31D] text-[#14161A] hover:bg-[#C8F31D]" pendingLabel="Đang nhập...">
-            Nhập JSON
-          </AppButton>
-        </form>
-      </details>
+        ) : null}
 
-      <details data-qa="template-create" className="group rounded-[20px] border border-[#1F2329] bg-[#14161A] p-4">
-        <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-center rounded-[15px] bg-[#C8F31D] px-4 text-center text-[15px] font-black text-[#14161A] transition hover:bg-[#C8F31D]">
-          + Tạo mẫu mới
-        </summary>
-        <form action={saveWorkoutTemplateAction} className="mt-4 space-y-3">
-          <AppInput name="name" placeholder="Tên mẫu, ví dụ 5 buổi mỗi tuần" required className="border-[#2A2F36] bg-[#14161A]" />
-          <AppTextarea name="description" rows={3} placeholder="Mô tả ngắn cho học viên" className="border-[#2A2F36] bg-[#14161A]" />
-          <div className="grid grid-cols-2 gap-2">
-            <AppInput name="sessionsPerWeek" type="number" placeholder="Số buổi" inputMode="numeric" className="border-[#2A2F36] bg-[#14161A]" />
-            <AppInput name="sortOrder" type="number" placeholder="Thứ tự" inputMode="numeric" className="border-[#2A2F36] bg-[#14161A]" />
-          </div>
-          <label className="flex min-h-[52px] items-center gap-3 rounded-[16px] border border-[#1F2329] bg-[#0A0B0D] px-4 text-[14px] font-semibold text-[#F4F5F7]">
-            <input type="checkbox" name="isActive" defaultChecked className="h-5 w-5 shrink-0 accent-[#C8F31D]" />
-            Hiện cho học viên
-          </label>
-          <AppButton className="w-full bg-[#C8F31D] text-[#14161A] hover:bg-[#C8F31D]" pendingLabel="Đang tạo...">
-            Tạo mẫu
-          </AppButton>
-        </form>
-      </details>
+        {params?.importError ? (
+          <p className="rounded-[14px] border border-[#7F1D1D] bg-[#3B0C0C] px-4 py-3 text-[13px] font-semibold leading-5 text-[#FCA5A5]">
+            {params.importError === "file"
+              ? "Chưa chọn file hoặc file quá lớn (tối đa 2MB)."
+              : params.importError === "json"
+                ? "File không phải JSON hợp lệ."
+                : "File JSON sai định dạng. Hãy dùng file xuất từ nút Xuất tất cả."}
+          </p>
+        ) : null}
 
-      <section className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start 2xl:grid-cols-[260px_320px_minmax(420px,1fr)]">
-        <aside className="order-3 space-y-4 lg:order-1 lg:sticky lg:top-4">
-          <div data-qa="template-list">
-            <AppCard className="space-y-3 border-[#1F2329] bg-[#14161A]">
-              <div>
-                <h2 className="text-[17px] font-black text-[#F4F5F7]">Danh sách mẫu</h2>
-                <p className="mt-1 text-[13px] leading-5 text-[#8B919B]">Chọn một mẫu để sửa. Màn hình sẽ chỉ mở mẫu đó.</p>
+        {params?.imported ? (
+          <p className="rounded-[14px] border border-[#C8F31D]/35 bg-[#123522] px-4 py-3 text-[13px] font-black leading-5 text-[#C8F31D]">
+            Đã nhập {params.imported} mẫu mới
+            {Number(params.created) > 0 ? `, tự tạo ${params.created} bài mới trong kho bài tập` : ""}
+            {Number(params.skipped) > 0 ? `, bỏ qua ${params.skipped} bài thiếu tên` : ""}.
+          </p>
+        ) : null}
+
+        {addedCount > 0 && selectedDay ? (
+          <p className="rounded-[14px] border border-[#C8F31D]/35 bg-[#123522] px-4 py-3 text-[13px] font-black leading-5 text-[#C8F31D]">
+            Đã thêm {addedCount} bài vào {DAY_FULL_LABELS[selectedDay.dayOfWeek]}.
+          </p>
+        ) : null}
+
+        {params?.replaced === "1" && selectedDay ? (
+          <p className="rounded-[14px] border border-[#C8F31D]/35 bg-[#123522] px-4 py-3 text-[13px] font-black leading-5 text-[#C8F31D]">
+            Đã thay bài trong {DAY_FULL_LABELS[selectedDay.dayOfWeek]}. Lịch đang dùng mẫu này cũng đã được cập nhật.
+          </p>
+        ) : null}
+
+        {/* Clean 2-column layout on desktop */}
+        <section className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start">
+          {/* Left: Template List */}
+          <aside className="space-y-2 lg:sticky lg:top-4" data-qa="template-list">
+            <p className="px-1 text-[11px] font-black uppercase tracking-wider text-[#8B919B]">
+              Danh sách mẫu ({templates.length})
+            </p>
+            {templates.length > 0 ? (
+              <div className="space-y-2">
+                {templates.map((template) => {
+                  const stats = getTemplateStats(template);
+                  const isSelected = template.id === selectedTemplate?.id;
+
+                  return (
+                    <Link
+                      key={template.id}
+                      href={buildTemplateHref(template.id, selectedDay?.dayOfWeek ?? 1)}
+                      className={`block rounded-[16px] border p-3 transition ${
+                        isSelected
+                          ? "border-[#C8F31D] bg-[#16200E]"
+                          : "border-[#1F2329] bg-[#131519] hover:border-[#2A2F36]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="min-w-0 break-words text-[14px] font-black leading-5 text-[#F4F5F7]">
+                          {template.name}
+                        </h2>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            template.isActive ? "bg-[#C8F31D]/15 text-[#C8F31D]" : "bg-[#1B1E23] text-[#8B919B]"
+                          }`}
+                        >
+                          {template.isActive ? "Hiện" : "Ẩn"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] font-semibold text-[#8B919B]">
+                        {stats.activeDays} buổi · {stats.exerciseCount} bài · {stats.setCount} set
+                      </p>
+                    </Link>
+                  );
+                })}
               </div>
-              {templates.length > 0 ? (
-                <div className="space-y-2">
-                  {templates.map((template) => {
-                    const stats = getTemplateStats(template);
-                    const isSelected = template.id === selectedTemplate?.id;
+            ) : (
+              <p className="rounded-[16px] border border-dashed border-[#2A2F36] bg-[#131519] px-4 py-5 text-[13px] text-[#8B919B]">
+                Chưa có mẫu lịch nào. Bấm <strong>+ Tạo mẫu</strong> để bắt đầu.
+              </p>
+            )}
+          </aside>
+
+          {/* Right: Active Template Editor + 7-Day Strip + Selected Day Card */}
+          <div className="min-w-0 space-y-4">
+            {selectedTemplate && selectedStats ? (
+              <div data-qa="template-active" className="space-y-3 rounded-[20px] border border-[#1F2329] bg-[#131519] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/5 pb-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h2 className="break-words text-[20px] font-black leading-tight text-[#F9FAFB]">
+                        {selectedTemplate.name}
+                      </h2>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-black ${
+                          selectedTemplate.isActive ? "bg-[#C8F31D]/15 text-[#C8F31D]" : "bg-[#1B1E23] text-[#8B919B]"
+                        }`}
+                      >
+                        {selectedTemplate.isActive ? "Đang hiện" : "Đang ẩn"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[12px] font-semibold text-[#8B919B]">
+                      {selectedStats.activeDays} buổi/tuần · {selectedStats.exerciseCount} bài · {selectedStats.setCount} set
+                      {selectedTemplate.description ? ` — ${selectedTemplate.description}` : ""}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <form action={saveWorkoutTemplateAction}>
+                      <input type="hidden" name="templateId" value={selectedTemplate.id} />
+                      <input type="hidden" name="name" value={selectedTemplate.name} />
+                      <input type="hidden" name="description" value={selectedTemplate.description ?? ""} />
+                      <input type="hidden" name="sessionsPerWeek" value={selectedTemplate.sessionsPerWeek} />
+                      <input type="hidden" name="sortOrder" value={selectedTemplate.sortOrder} />
+                      {!selectedTemplate.isActive ? <input type="hidden" name="isActive" value="on" /> : null}
+                      <PendingButton
+                        className="min-h-[36px] rounded-[10px] border border-[#2A2F36] bg-[#181C23] px-3 text-[12px] font-bold text-[#D1D5DB]"
+                        pendingLabel="..."
+                      >
+                        {selectedTemplate.isActive ? "Ẩn mẫu" : "Hiện mẫu"}
+                      </PendingButton>
+                    </form>
+                    <form action={deleteWorkoutTemplateAction}>
+                      <input type="hidden" name="templateId" value={selectedTemplate.id} />
+                      <PendingButton
+                        className="min-h-[36px] rounded-[10px] border border-[#7F1D1D]/70 bg-[#3B0C0C] px-3 text-[12px] font-bold text-[#FCA5A5]"
+                        pendingLabel="..."
+                      >
+                        Xóa
+                      </PendingButton>
+                    </form>
+                  </div>
+                </div>
+
+                {/* Collapsible Edit Info */}
+                <details className="rounded-[14px] border border-[#1F2329] bg-[#0D0F12] px-3.5 py-2.5">
+                  <summary className="cursor-pointer list-none text-[12px] font-black text-[#D1D5DB]">
+                    Chỉnh tên, mô tả &amp; thứ tự mẫu
+                  </summary>
+                  <form action={saveWorkoutTemplateAction} className="mt-3 space-y-2.5">
+                    <input type="hidden" name="templateId" value={selectedTemplate.id} />
+                    <AppInput name="name" defaultValue={selectedTemplate.name} placeholder="Tên mẫu" required className="min-h-[40px] border-[#252A33] bg-[#14171D] text-[14px]" />
+                    <AppTextarea name="description" rows={2} defaultValue={selectedTemplate.description ?? ""} placeholder="Mô tả ngắn" className="border-[#252A33] bg-[#14171D] text-[13px]" />
+                    <div className="grid grid-cols-2 gap-2">
+                      <AppInput name="sessionsPerWeek" type="number" defaultValue={selectedTemplate.sessionsPerWeek} placeholder="Số buổi" className="min-h-[40px] border-[#252A33] bg-[#14171D] text-[14px]" />
+                      <AppInput name="sortOrder" type="number" defaultValue={selectedTemplate.sortOrder} placeholder="Thứ tự" className="min-h-[40px] border-[#252A33] bg-[#14171D] text-[14px]" />
+                    </div>
+                    <label className="flex min-h-[42px] items-center gap-2.5 rounded-[12px] border border-[#1F2329] bg-[#14171D] px-3 text-[13px] font-semibold text-[#F4F5F7]">
+                      <input type="checkbox" name="isActive" defaultChecked={selectedTemplate.isActive} className="h-4 w-4 accent-[#C8F31D]" />
+                      Hiện trong danh sách chọn mẫu
+                    </label>
+                    <AppButton className="min-h-[42px] w-full text-[13px]" pendingLabel="Đang lưu...">
+                      Lưu thông tin mẫu
+                    </AppButton>
+                  </form>
+                </details>
+
+                {/* 7-day strip */}
+                <div data-qa="template-week" className="grid grid-cols-7 gap-1.5">
+                  {selectedDays.map((day) => {
+                    const isSelected = day.id === selectedDay?.id;
+                    const hasExercises = day.exercises.length > 0;
 
                     return (
                       <Link
-                        key={template.id}
-                        href={buildTemplateHref(template.id, selectedDay?.dayOfWeek ?? 1)}
-                        className={`block rounded-[16px] border p-3 transition ${
-                          isSelected ? "border-[#C8F31D] bg-[#0C2537]" : "border-[#1F2329] bg-[#0A0B0D] hover:border-[#2A2F36]"
+                        key={day.id}
+                        href={buildTemplateHref(selectedTemplate.id, day.dayOfWeek)}
+                        className={`min-w-0 rounded-[13px] border px-1 py-2 text-center transition ${
+                          isSelected
+                            ? "border-[#C8F31D] bg-[#C8F31D] text-[#0A0B0D]"
+                            : day.isRestDay
+                              ? "border-[#1D2026] bg-[#0D0F12] text-[#6B7280]"
+                              : "border-[#252A33] bg-[#16191F] text-[#E5E7EB]"
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <h3 className="min-w-0 break-words text-[15px] font-black leading-6 text-[#F4F5F7]">{template.name}</h3>
-                          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-black ${template.isActive ? "bg-[#123522] text-[#C8F31D]" : "bg-[#1B1E23] text-[#B6BBC4]"}`}>
-                            {template.isActive ? "Hiện" : "Ẩn"}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-[13px] font-semibold text-[#8B919B]">
-                          {stats.activeDays} buổi · {stats.exerciseCount} bài
-                        </p>
+                        <span className="block text-[12px] font-black leading-none">{DAY_LABELS[day.dayOfWeek] ?? "?"}</span>
+                        <span className={`mt-1 block truncate text-[10px] font-bold ${isSelected ? "text-[#0A0B0D]/80" : "text-[#8B919B]"}`}>
+                          {day.isRestDay ? "nghỉ" : hasExercises ? `${day.exercises.length} bài` : "trống"}
+                        </span>
                       </Link>
                     );
                   })}
                 </div>
-              ) : (
-                <p className="rounded-[16px] border border-dashed border-[#2A2F36] bg-[#0A0B0D] px-4 py-5 text-[14px] leading-6 text-[#8B919B]">
-                  Chưa có mẫu lịch nào. Bấm tạo mẫu mới để bắt đầu.
-                </p>
-              )}
-            </AppCard>
+              </div>
+            ) : null}
+
+            {selectedDay ? (
+              <TemplateDayCard
+                day={selectedDay}
+                catalogItems={catalogItems}
+                updateAction={updateWorkoutTemplateDayAction}
+                addAction={addCatalogItemToTemplateDayAction}
+                moveExerciseAction={moveWorkoutTemplateExerciseAction}
+                removeExerciseAction={removeWorkoutTemplateExerciseAction}
+                replaceExerciseAction={replaceWorkoutTemplateExerciseAction}
+                updateSetAction={updateWorkoutTemplateSetAction}
+                addSetAction={addWorkoutTemplateSetAction}
+                removeSetAction={removeWorkoutTemplateSetAction}
+              />
+            ) : (
+              <AppCard className="border-[#1F2329] bg-[#131519]">
+                <h2 className="text-[16px] font-black text-[#F4F5F7]">Chưa có ngày tập</h2>
+                <p className="mt-1 text-[13px] text-[#8B919B]">Bấm <strong>+ Tạo mẫu</strong> để hệ thống tự tạo 7 ngày trong tuần.</p>
+              </AppCard>
+            )}
           </div>
-        </aside>
-
-        <section className="order-1 space-y-4 lg:order-2 lg:sticky lg:top-4">
-          {selectedTemplate && selectedStats ? (
-            <>
-              <div data-qa="template-active">
-                <AppCard className="space-y-4 border-[#1F2329] bg-[#14161A]">
-                  <div className="space-y-2">
-                  <p className="text-[13px] font-black text-[#C8F31D]">Mẫu đang sửa</p>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="break-words text-[22px] font-black leading-tight text-[#F4F5F7]">{selectedTemplate.name}</h2>
-                      <p className="mt-2 text-[14px] font-semibold leading-6 text-[#B6BBC4]">
-                        {selectedStats.activeDays || selectedTemplate.sessionsPerWeek} buổi mỗi tuần
-                      </p>
-                    </div>
-                    <span className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-black ${selectedTemplate.isActive ? "bg-[#123522] text-[#C8F31D]" : "bg-[#1B1E23] text-[#B6BBC4]"}`}>
-                      {selectedTemplate.isActive ? "Đang hiện" : "Đang ẩn"}
-                    </span>
-                  </div>
-                  <p className="text-[14px] leading-6 text-[#8B919B]">
-                    {selectedTemplate.description || "Mẫu này chưa có mô tả."}
-                  </p>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-[15px] border border-[#1F2329] bg-[#0A0B0D] p-3">
-                    <p className="text-[18px] font-black text-[#F4F5F7]">{selectedStats.activeDays}</p>
-                    <p className="mt-1 text-[12px] font-semibold text-[#8B919B]">Buổi tập</p>
-                  </div>
-                  <div className="rounded-[15px] border border-[#1F2329] bg-[#0A0B0D] p-3">
-                    <p className="text-[18px] font-black text-[#F4F5F7]">{selectedStats.exerciseCount}</p>
-                    <p className="mt-1 text-[12px] font-semibold text-[#8B919B]">Bài tập</p>
-                  </div>
-                  <div className="rounded-[15px] border border-[#1F2329] bg-[#0A0B0D] p-3">
-                    <p className="text-[18px] font-black text-[#F4F5F7]">{selectedStats.setCount}</p>
-                    <p className="mt-1 text-[12px] font-semibold text-[#8B919B]">Set</p>
-                  </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                  <form action={saveWorkoutTemplateAction}>
-                    <input type="hidden" name="templateId" value={selectedTemplate.id} />
-                    <input type="hidden" name="name" value={selectedTemplate.name} />
-                    <input type="hidden" name="description" value={selectedTemplate.description ?? ""} />
-                    <input type="hidden" name="sessionsPerWeek" value={selectedTemplate.sessionsPerWeek} />
-                    <input type="hidden" name="sortOrder" value={selectedTemplate.sortOrder} />
-                    {!selectedTemplate.isActive ? <input type="hidden" name="isActive" value="on" /> : null}
-                    <PendingButton
-                      className="min-h-[44px] w-full rounded-[14px] border border-[#2A2F36] bg-[#14161A] px-3 py-2 text-[13px] font-black text-[#B6BBC4]"
-                      pendingLabel="Đang đổi..."
-                    >
-                      {selectedTemplate.isActive ? "Ẩn mẫu" : "Hiện mẫu"}
-                    </PendingButton>
-                  </form>
-                  <form action={deleteWorkoutTemplateAction}>
-                    <input type="hidden" name="templateId" value={selectedTemplate.id} />
-                    <PendingButton
-                      className="min-h-[44px] w-full rounded-[14px] border border-[#7F1D1D] bg-[#3B0C0C] px-3 py-2 text-[13px] font-black text-[#FCA5A5]"
-                      pendingLabel="Đang xóa..."
-                    >
-                      Xóa mẫu
-                    </PendingButton>
-                  </form>
-                  </div>
-                </AppCard>
-              </div>
-
-              <details className="rounded-[20px] border border-[#1F2329] bg-[#14161A] p-4">
-                <summary className="cursor-pointer list-none text-[15px] font-black text-[#F4F5F7]">Sửa thông tin mẫu</summary>
-                <form action={saveWorkoutTemplateAction} className="mt-4 space-y-3">
-                  <input type="hidden" name="templateId" value={selectedTemplate.id} />
-                  <AppInput name="name" defaultValue={selectedTemplate.name} placeholder="Tên mẫu" required className="border-[#2A2F36] bg-[#14161A]" />
-                  <AppTextarea name="description" rows={3} defaultValue={selectedTemplate.description ?? ""} placeholder="Mô tả ngắn" className="border-[#2A2F36] bg-[#14161A]" />
-                  <div className="grid grid-cols-2 gap-2">
-                    <AppInput name="sessionsPerWeek" type="number" defaultValue={selectedTemplate.sessionsPerWeek} placeholder="Số buổi" inputMode="numeric" className="border-[#2A2F36] bg-[#14161A]" />
-                    <AppInput name="sortOrder" type="number" defaultValue={selectedTemplate.sortOrder} placeholder="Thứ tự" inputMode="numeric" className="border-[#2A2F36] bg-[#14161A]" />
-                  </div>
-                  <label className="flex min-h-[52px] items-center gap-3 rounded-[16px] border border-[#1F2329] bg-[#14161A] px-4 text-[14px] font-semibold text-[#F4F5F7]">
-                    <input type="checkbox" name="isActive" defaultChecked={selectedTemplate.isActive} className="h-5 w-5 shrink-0 accent-[#C8F31D]" />
-                    Hiện cho học viên
-                  </label>
-                  <AppButton className="w-full bg-[#C8F31D] text-[#14161A] hover:bg-[#C8F31D]" pendingLabel="Đang lưu...">
-                    Lưu mẫu
-                  </AppButton>
-                </form>
-              </details>
-
-              <div data-qa="template-week">
-                <AppCard className="space-y-3 border-[#1F2329] bg-[#14161A]">
-                  <div>
-                    <h2 className="text-[17px] font-black text-[#F4F5F7]">Tuần tập</h2>
-                    <p className="mt-1 text-[13px] leading-5 text-[#8B919B]">Chọn ngày cần sửa trong mẫu này.</p>
-                  </div>
-                  <div className="grid grid-cols-7 gap-1">
-                    {selectedDays.map((day) => {
-                      const isSelected = day.id === selectedDay?.id;
-                      const hasExercises = day.exercises.length > 0;
-
-                      return (
-                        <Link
-                          key={day.id}
-                          href={buildTemplateHref(selectedTemplate.id, day.dayOfWeek)}
-                          className={`min-w-0 rounded-[14px] border px-1 py-2 text-center transition ${
-                            isSelected
-                              ? "border-[#C8F31D] bg-[#C8F31D] text-[#14161A]"
-                              : day.isRestDay
-                                ? "border-[#1F2329] bg-[#0A0B0D] text-[#8B919B]"
-                                : "border-[#C8F31D]/35 bg-[#123522] text-[#C8F31D]"
-                          }`}
-                        >
-                          <span className="block text-[13px] font-black">{DAY_LABELS[day.dayOfWeek] ?? "?"}</span>
-                          <span className="mt-1 block truncate text-[10px] font-bold">{day.isRestDay ? "nghỉ" : hasExercises ? `${day.exercises.length} bài` : "tập"}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </AppCard>
-              </div>
-            </>
-          ) : null}
         </section>
-
-        <section className="order-2 min-w-0 lg:order-3 lg:col-span-2 2xl:col-span-1">
-          {selectedDay ? (
-            <TemplateDayCard
-              day={selectedDay}
-              catalogItems={catalogItems}
-              updateAction={updateWorkoutTemplateDayAction}
-              addAction={addCatalogItemToTemplateDayAction}
-              moveExerciseAction={moveWorkoutTemplateExerciseAction}
-              removeExerciseAction={removeWorkoutTemplateExerciseAction}
-              replaceExerciseAction={replaceWorkoutTemplateExerciseAction}
-              updateSetAction={updateWorkoutTemplateSetAction}
-              addSetAction={addWorkoutTemplateSetAction}
-              removeSetAction={removeWorkoutTemplateSetAction}
-            />
-          ) : (
-            <AppCard className="border-[#1F2329] bg-[#14161A]">
-              <h2 className="text-[18px] font-black text-[#F4F5F7]">Chưa có ngày tập</h2>
-              <p className="mt-2 text-[14px] leading-6 text-[#8B919B]">Tạo mẫu mới để hệ thống tự tạo 7 ngày trong tuần.</p>
-            </AppCard>
-          )}
-        </section>
-      </section>
+      </div>
     </AppShell>
   );
 }

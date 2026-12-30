@@ -32,10 +32,10 @@ export function AppShell({ children, todayFit = false }: { children: ReactNode; 
   const isAdminRoute = pathname.startsWith("/admin");
   const shellClassName = todayFit
     ? "mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#0A0B0D] px-3 pb-[calc(64px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+16px)] text-[#F9FAFB]"
-    : `mx-auto min-h-dvh w-full ${isAdminRoute ? "max-w-[1280px]" : "max-w-[480px]"} bg-[#0A0B0D] px-4 pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+18px)] text-[#F9FAFB]`;
+    : `mx-auto min-h-dvh w-full ${isAdminRoute ? "max-w-[1280px] lg:pb-10" : "max-w-[480px]"} bg-[#0A0B0D] px-4 pb-[calc(92px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+18px)] text-[#F9FAFB]`;
   const mainClassName = todayFit ? "mx-auto flex h-full min-h-0 w-full max-w-[480px] flex-col gap-2 overflow-hidden" : "space-y-4";
   const navClassName =
-    "fixed bottom-0 left-1/2 z-20 w-full max-w-[480px] -translate-x-1/2 border-t border-[#1F2329] bg-[#0D0F12] px-2 pb-[calc(6px+env(safe-area-inset-bottom))] pt-1.5";
+    `fixed bottom-0 left-1/2 z-20 w-full max-w-[480px] -translate-x-1/2 border-t border-[#1F2329] bg-[#0D0F12] px-2 pb-[calc(6px+env(safe-area-inset-bottom))] pt-1.5 ${isAdminRoute ? "lg:hidden" : ""}`;
   const linkBaseClassName = "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[12px] px-1 text-[11px] font-bold leading-tight transition active:scale-[0.97]";
 
   return (
