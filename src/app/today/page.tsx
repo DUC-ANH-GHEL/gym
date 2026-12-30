@@ -6,12 +6,10 @@ import { AppCard, EmptyState, PendingButton } from "@/components/ui";
 import { AppShell } from "@/components/app-shell";
 import { ExerciseMediaPreview } from "@/components/exercise-media-preview";
 import { RestCountdownPill } from "@/components/rest-countdown-pill";
-import { TodayExercisePicker } from "@/components/today-exercise-picker";
-import { TodayExerciseGuideSheet } from "@/components/today-exercise-guide-sheet";
 import { TodayExerciseAction } from "@/components/today-exercise-action";
 import { TodayBusyButton } from "@/components/today-busy-button";
 import { TodayExerciseReviewSheet, type TodayExerciseReview } from "@/components/today-exercise-review-sheet";
-import { LiveExerciseProgressBar, LiveWorkoutStats, type ProgressExerciseItem } from "@/components/today-live-progress";
+import { LiveExerciseRail, LiveWorkoutStatsTrigger, type ProgressExerciseItem } from "@/components/today-live-progress";
 import { TodayLiveExercise, type LiveExercise, type LiveSetLog } from "@/components/today-live-exercise";
 import { TodayRestScreen } from "@/components/today-rest-screen";
 import { WorkoutRestTimer } from "@/components/workout-rest-timer";
@@ -183,6 +181,7 @@ function ProgressStrip({
   activeExerciseId,
   completedSets,
   exercises,
+  restDueAtMs,
   restLock,
   totalSets,
   todayLogId,
@@ -190,6 +189,7 @@ function ProgressStrip({
   activeExerciseId: string | null;
   completedSets: number;
   exercises: ProgressExerciseItem[];
+  restDueAtMs: number | null;
   restLock: RestLock | null;
   totalSets: number;
   todayLogId: string | null;
@@ -199,10 +199,12 @@ function ProgressStrip({
   return (
     <div className="space-y-2">
       {exercises.length > 0 ? (
-        <LiveExerciseProgressBar
+        <LiveExerciseRail
+          action={startTodayWorkoutExerciseAction}
           activeExerciseId={activeExerciseId}
           completedSets={completedSets}
           exercises={exercises}
+          restDueAtMs={restDueAtMs}
           totalSets={totalSets}
         />
       ) : null}
@@ -269,54 +271,15 @@ function CurrentExerciseCard({
   selectedSet: ActiveSet | null;
   setDefaults: { weightKg: number | null; reps: number | null };
 }) {
-  const setNumber =
-    selectedSet && exercise ? getSetDisplayNumber(exercise.setLogs, selectedSet) : Math.min(row.completedSets + 1, row.setCount || 1);
   const canSubmitSet = Boolean(exercise?.startedAt && selectedSet && !row.isCompleted);
-  const lastHint = selectedSet?.lastHint;
-  const smallButtonClassName =
-    "inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-[#2A2F36] bg-[#14161A] px-3 text-[12px] font-bold leading-tight text-[#B6BBC4] active:scale-[0.98]";
-  const visibleSets = Math.min(row.setCount, 8);
-  const setProgressTrailing = (
-    <>
-        <TodayExerciseGuideSheet
-          exerciseName={row.name}
-          muscleGroup={row.muscleGroup}
-          note={row.note}
-          triggerClassName={smallButtonClassName}
-        />
-        <TodayExercisePicker
-          action={startTodayWorkoutExerciseAction}
-          restDueAtMs={restLock?.dueAtMs ?? null}
-          rows={rows}
-          triggerClassName={smallButtonClassName}
-        />
-    </>
-  );
-  const setProgressSummary = (
-    <div className="flex items-center gap-1.5">
-      <span className="mr-0.5 text-[12px] font-bold text-[#8B919B]">Set</span>
-      {Array.from({ length: visibleSets }, (_, index) => {
-        const done = index < row.completedSets;
-        const current = !row.isCompleted && index === row.completedSets;
-
-        return (
-          <span
-            key={index}
-            className={`flex h-7 min-w-[28px] items-center justify-center rounded-full border px-2 text-[12px] font-black ${
-              done
-                ? "border-[#C8F31D] bg-[#C8F31D] text-[#0A0B0D]"
-                : current
-                  ? "border-[#C8F31D] text-[#C8F31D]"
-                  : "border-[#2A2F36] text-[#8B919B]"
-            }`}
-          >
-            {index + 1}
-          </span>
-        );
-      })}
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">{setProgressTrailing}</div>
-    </div>
-  );
+  const activeOrderNumber = Math.max(1, rows.findIndex((item) => item.workoutDayExerciseId === row.workoutDayExerciseId) + 1);
+  const validReps = row.targetReps.filter((value): value is number => typeof value === "number" && value > 0);
+  const repsSummary =
+    validReps.length > 0
+      ? Math.min(...validReps) === Math.max(...validReps)
+        ? `${validReps[0]} lần`
+        : `${Math.min(...validReps)}-${Math.max(...validReps)} lần`
+      : null;
 
   if (canSubmitSet && selectedSet && exercise) {
     return (
@@ -330,6 +293,7 @@ function CurrentExerciseCard({
         exercises={[
           {
             id: exercise.id,
+            orderNumber: activeOrderNumber,
             name: row.name,
             muscleGroup: row.muscleGroup,
             imageUrl: row.imageUrl,
@@ -344,42 +308,47 @@ function CurrentExerciseCard({
           ...(nextExercise ? [nextExercise] : []),
         ]}
         initialSelectedSetId={selectedSet.id}
-        pickerRows={rows}
         restEnabled={restEnabled}
         saveAction={saveTodayWorkoutSetAction}
         serverRestDueAtMs={restLock?.dueAtMs ?? null}
-        startAction={startTodayWorkoutExerciseAction}
+        totalExercises={rows.length}
         workoutDayExerciseId={row.workoutDayExerciseId}
       />
     );
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] border border-[#1F2329] bg-[#14161A] ">
-      <div className="shrink-0 p-1.5 pb-0">
-        <div className="h-[clamp(150px,24svh,190px)] overflow-hidden rounded-[15px] border border-[#1F2329] bg-black [@media(min-height:760px)]:h-[clamp(190px,29svh,250px)] [@media(min-height:860px)]:h-[clamp(230px,32svh,310px)]">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-[#1F2329] bg-[#131519]">
+      <div className="shrink-0 p-2 pb-0">
+        <div className="relative h-[clamp(160px,26svh,210px)] overflow-hidden rounded-[16px] border border-[#232832] bg-black [@media(min-height:760px)]:h-[clamp(200px,31svh,265px)] [@media(min-height:860px)]:h-[clamp(240px,34svh,320px)]">
           <ExerciseMediaFrame exercise={row} alt={row.name} variant="hero" />
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full border border-white/10 bg-black/70 px-2.5 py-1 backdrop-blur-md">
+            <span className={`h-1.5 w-1.5 rounded-full ${row.isCompleted ? "bg-[#9CA3AF]" : "bg-[#C8F31D]"}`} />
+            <span className="text-[11px] font-extrabold text-[#F9FAFB]">
+              Bài {activeOrderNumber}/{rows.length} · {row.isCompleted ? TEXT.completedExercise : row.isStarted ? TEXT.active : TEXT.nextExercise}
+            </span>
+          </div>
+          {canDeferBusy ? (
+            <div className="absolute right-2.5 top-2.5">
+              <TodayBusyButton
+                action={deferBusyTodayExerciseAction}
+                exerciseLogId={row.exerciseLogId}
+                workoutDayExerciseId={row.workoutDayExerciseId}
+                busyIds={busyIds}
+                className="inline-flex min-h-[30px] shrink-0 items-center justify-center rounded-full border border-[#F59E0B]/45 bg-[#2A1F08]/85 px-2.5 text-[11px] font-black text-[#FDE68A] backdrop-blur-md active:scale-[0.97]"
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-1.5">
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-black leading-4 text-[#C8F31D]">
-              {row.isCompleted ? TEXT.completedExercise : row.isStarted ? TEXT.active : TEXT.nextExercise}
-            </p>
-            <h2 className="break-words text-[20px] font-black leading-[1.02] text-[#F9FAFB]">{row.name}</h2>
-            <p className="break-words text-[13px] font-semibold leading-4 text-[#D1D5DB]">{row.muscleGroup || TEXT.noMuscleGroup}</p>
-            {lastHint ? <p className="mt-0.5 break-words text-[12px] font-black leading-4 text-[#C8F31D]">{lastHint}</p> : null}
-          </div>
-          {canDeferBusy ? (
-            <TodayBusyButton
-              action={deferBusyTodayExerciseAction}
-              exerciseLogId={row.exerciseLogId}
-              workoutDayExerciseId={row.workoutDayExerciseId}
-              busyIds={busyIds}
-            />
-          ) : null}
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-2.5">
+        <div className="min-w-0">
+          <h2 className="break-words text-[20px] font-black leading-[1.1] text-[#F9FAFB]">{row.name}</h2>
+          <p className="mt-0.5 break-words text-[13px] font-semibold leading-4 text-[#9CA3AF]">
+            {row.muscleGroup || TEXT.noMuscleGroup}
+            {row.setCount > 0 ? ` · ${row.setCount} set${repsSummary ? ` × ${repsSummary}` : ""}` : ""}
+          </p>
         </div>
         {busyReason ? (
           <p className="rounded-[12px] border border-[#F59E0B]/35 bg-[#2A1F08]/80 px-2.5 py-1.5 text-[11px] font-bold leading-4 text-[#FDE68A]">
@@ -391,22 +360,19 @@ function CurrentExerciseCard({
           </p>
         ) : null}
 
-          <>
-            {setProgressSummary}
-            <div className="pb-[92px]">
-              {row.isCompleted && reviewExercise ? (
-                <TodayExerciseReviewSheet
-                  key={`${reviewExercise.id}-${reviewDefaultOpen ? "open" : "closed"}`}
-                  defaultOpen={reviewDefaultOpen}
-                  exercise={reviewExercise}
-                  triggerClassName="flex min-h-[50px] w-full items-center justify-center rounded-[16px] border border-[#2A2F36] bg-[#0A0B0D] px-4 py-2.5 text-[17px] font-black text-[#F9FAFB]"
-                  triggerLabel={TEXT.reviewExercise}
-                />
-              ) : (
-                <StartExerciseButton row={row} restLock={restLock} wide />
-              )}
-            </div>
-          </>
+        <div className="mt-auto pb-2 pt-2">
+          {row.isCompleted && reviewExercise ? (
+            <TodayExerciseReviewSheet
+              key={`${reviewExercise.id}-${reviewDefaultOpen ? "open" : "closed"}`}
+              defaultOpen={reviewDefaultOpen}
+              exercise={reviewExercise}
+              triggerClassName="flex min-h-[52px] w-full items-center justify-center rounded-[16px] border border-[#2A2F36] bg-[#0A0B0D] px-4 py-2.5 text-[16px] font-black text-[#F9FAFB]"
+              triggerLabel={TEXT.reviewExercise}
+            />
+          ) : (
+            <StartExerciseButton row={row} restLock={restLock} wide />
+          )}
+        </div>
       </div>
     </section>
   );
@@ -669,6 +635,7 @@ async function getTodayPageData(params: SearchParams) {
   const nextLiveExercise: LiveExercise | null = nextExerciseLog
     ? {
         id: nextExerciseLog.id,
+        orderNumber: rows.findIndex((item) => item.exerciseLogId === nextExerciseLog.id) + 1 || undefined,
         name: nextExerciseLog.exerciseName,
         muscleGroup: nextExerciseLog.muscleGroup,
         imageUrl: nextExerciseLog.imageUrl,
@@ -780,9 +747,12 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
 
   const progressExercises: ProgressExerciseItem[] = rows.map((row) => ({
     id: row.exerciseLogId ?? row.workoutDayExerciseId,
+    workoutDayExerciseId: row.workoutDayExerciseId,
+    exerciseLogId: row.exerciseLogId,
     name: row.name,
     completedSets: row.completedSets,
     setCount: row.setCount,
+    isStarted: row.isStarted,
     isCompleted: row.isCompleted,
   }));
   const activeProgressExerciseId = activeRow ? (activeRow.exerciseLogId ?? activeRow.workoutDayExerciseId) : null;
@@ -792,15 +762,18 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
       <div className="shrink-0 space-y-2">
         <div className="flex min-w-0 items-center justify-between gap-2.5">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-semibold leading-4 text-[#8B919B]">{pageTitle}</p>
-            <h1 className="text-[22px] font-black leading-[1.15] text-[#F4F5F7]">{TEXT.today}</h1>
+            <p className="truncate text-[11px] font-semibold leading-4 text-[#8B919B]">{pageTitle}</p>
+            <h1 className="text-[20px] font-black leading-[1.15] text-[#F4F5F7]">{TEXT.today}</h1>
           </div>
           {rows.length > 0 ? (
-            <LiveWorkoutStats
+            <LiveWorkoutStatsTrigger
+              action={startTodayWorkoutExerciseAction}
               completedExercises={completedExercises}
               totalExercises={rows.length}
               completedSets={completedSets}
               totalSets={totalSets}
+              restDueAtMs={restLock?.dueAtMs ?? null}
+              rows={rows}
             />
           ) : null}
         </div>
@@ -809,6 +782,7 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
           activeExerciseId={activeProgressExerciseId}
           completedSets={completedSets}
           exercises={progressExercises}
+          restDueAtMs={restLock?.dueAtMs ?? null}
           restLock={activeRow ? null : restLock}
           totalSets={totalSets}
           todayLogId={todayLogId}

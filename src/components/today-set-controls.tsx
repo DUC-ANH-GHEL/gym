@@ -15,23 +15,39 @@ import { InstantRestBar } from "@/components/instant-rest-bar";
 const TEXT = {
   weight: "T\u1ea1",
   weightInput: "Nh\u1eadp t\u1ea1",
-  reps: "S\u1ed1 l\u1ea7n",
+  target: "M\u1ee5c ti\u00eau",
   decreaseWeight: "Gi\u1ea3m t\u1ea1",
   increaseWeight: "T\u0103ng t\u1ea1",
   repUnit: "l\u1ea7n",
   waitRest: "\u0110ang ngh\u1ec9",
-  saving: "\u0110ang ghi nh\u1eadn...",
+  saving: "\u0110ang l\u01b0u...",
 };
 
-function SubmitSetButton({ restLocked, setNumber, saving }: { restLocked: boolean; setNumber: number; saving: boolean }) {
+function SubmitSetButton({
+  className,
+  formId,
+  restLocked,
+  setNumber,
+  saving,
+}: {
+  className?: string;
+  formId?: string;
+  restLocked: boolean;
+  setNumber: number;
+  saving: boolean;
+}) {
   const disabled = restLocked || saving;
   const label = restLocked ? TEXT.waitRest : saving ? TEXT.saving : `Xong set ${setNumber}`;
 
   return (
     <button
       type="submit"
+      form={formId}
       disabled={disabled}
-      className="fixed bottom-[calc(64px+env(safe-area-inset-bottom))] left-1/2 z-30 min-h-[56px] w-[calc(100%-24px)] max-w-[456px] -translate-x-1/2 rounded-[16px] bg-[#C8F31D] px-4 py-2.5 text-[18px] font-black text-[#0A0B0D] shadow-none transition active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#2A2F36] disabled:text-[#B6BBC4] disabled:shadow-none disabled:active:scale-100"
+      className={
+        className ??
+        "fixed bottom-[calc(64px+env(safe-area-inset-bottom))] left-1/2 z-30 min-h-[56px] w-[calc(100%-24px)] max-w-[456px] -translate-x-1/2 rounded-[16px] bg-[#C8F31D] px-4 py-2.5 text-[18px] font-black text-[#0A0B0D] shadow-none transition active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#2A2F36] disabled:text-[#B6BBC4] disabled:shadow-none disabled:active:scale-100"
+      }
       aria-live="polite"
     >
       {label}
@@ -40,6 +56,9 @@ function SubmitSetButton({ restLocked, setNumber, saving }: { restLocked: boolea
 }
 
 export function TodaySetControls({
+  formId,
+  hideSubmitButton = false,
+  setCount,
   setLogId,
   setNumber,
   defaultWeightKg,
@@ -48,8 +67,12 @@ export function TodaySetControls({
   isLastSet,
   action,
   onOptimisticSubmit,
+  onWeightChange,
   onFailed,
 }: {
+  formId?: string;
+  hideSubmitButton?: boolean;
+  setCount?: number;
   setLogId: string;
   setNumber: number;
   defaultWeightKg: number | null;
@@ -58,6 +81,7 @@ export function TodaySetControls({
   isLastSet: boolean;
   action: (formData: FormData) => Promise<void>;
   onOptimisticSubmit?: (values: { weightKg: number; reps: number }) => void;
+  onWeightChange?: (weightKg: number) => void;
   onFailed?: () => void;
 }) {
   const [isSaving, startTransition] = useTransition();
@@ -70,6 +94,12 @@ export function TodaySetControls({
   const effectiveDueAtMs = Math.max(restDueAtMs ?? 0, optimisticDueAtMs ?? 0);
   const restLocked = effectiveDueAtMs > now;
 
+  function updateWeight(nextWeight: number, nextText?: string) {
+    setWeightKg(nextWeight);
+    setWeightText(nextText ?? formatWorkoutWeightKg(nextWeight));
+    onWeightChange?.(nextWeight);
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const weightInput = event.currentTarget.elements.namedItem("actualWeightKg");
@@ -80,8 +110,7 @@ export function TodaySetControls({
     const nextText = finalizeWorkoutWeightInput(weightInput.value, weightKg);
     const nextWeight = clampWorkoutWeightKg(Number(nextText));
     weightInput.value = nextText;
-    setWeightText(nextText);
-    setWeightKg(nextWeight);
+    updateWeight(nextWeight, nextText);
 
     const formData = new FormData(event.currentTarget);
     onOptimisticSubmit?.({ weightKg: nextWeight, reps });
@@ -112,31 +141,28 @@ export function TodaySetControls({
   }, [restLocked]);
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-1.5">
+    <form id={formId} onSubmit={handleSubmit} noValidate className="space-y-1.5">
       <input type="hidden" name="setLogId" value={setLogId} />
       <input type="hidden" name="isCompleted" value="on" />
       <input type="hidden" name="actualReps" value={formatWorkoutWeightKg(reps)} />
 
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-[14px] border border-[#1F2329] bg-[#0A0B0D] p-1.5">
-          <p className="px-1 text-[12px] font-bold text-[#8B919B]">{TEXT.weight}</p>
-          <div className="mt-1 grid grid-cols-[30px_minmax(0,1fr)_30px] items-center gap-1">
+        <div className="rounded-[15px] border border-[#232730] bg-[#0D0F12] p-2">
+          <div className="flex items-center justify-between px-0.5 text-[11px] font-bold text-[#8B919B]">
+            <span>{TEXT.weight}</span>
+            <span className="text-[10px] text-[#6B7280]">kg</span>
+          </div>
+          <div className="mt-1.5 grid grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-1">
             <button
               type="button"
               disabled={restLocked}
-              className="h-9 rounded-[12px] bg-[#1B1E23] text-[22px] font-bold text-[#F4F5F7] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
-              onClick={() =>
-                setWeightKg((value) => {
-                  const nextValue = clampWorkoutWeightKg(value - 2.5);
-                  setWeightText(formatWorkoutWeightKg(nextValue));
-                  return nextValue;
-                })
-              }
+              className="flex h-9 items-center justify-center rounded-full bg-[#1B1F26] text-[20px] font-bold text-[#F4F5F7] active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
+              onClick={() => updateWeight(clampWorkoutWeightKg(weightKg - 2.5))}
               aria-label={TEXT.decreaseWeight}
             >
-              -
+              −
             </button>
-            <label className="flex min-w-0 items-center justify-center rounded-[12px] bg-[#14161A] px-1 py-1.5 text-center text-[16px] font-black text-[#F4F5F7]">
+            <label className="flex min-w-0 items-center justify-center rounded-[12px] bg-[#14171D] px-1 py-1 text-center text-[15px] font-black text-[#F4F5F7]">
               <input
                 type="number"
                 min={0}
@@ -148,31 +174,22 @@ export function TodaySetControls({
                 disabled={restLocked}
                 onChange={(event) => {
                   const nextInput = updateWorkoutWeightInput(event.target.value, weightKg);
-                  setWeightText(nextInput.text);
-                  setWeightKg(nextInput.weightKg);
+                  updateWeight(nextInput.weightKg, nextInput.text);
                 }}
                 onBlur={(event) => {
                   const nextText = finalizeWorkoutWeightInput(event.target.value, weightKg);
                   const nextWeight = clampWorkoutWeightKg(Number(nextText));
-                  setWeightText(nextText);
-                  setWeightKg(nextWeight);
+                  updateWeight(nextWeight, nextText);
                 }}
-                className="w-[72px] bg-transparent text-center text-[26px] font-black text-[#F4F5F7] outline-none disabled:opacity-70"
+                className="w-[68px] bg-transparent text-center text-[24px] font-black tabular-nums text-[#F4F5F7] outline-none disabled:opacity-70"
                 aria-label={TEXT.weightInput}
               />
-              <span className="shrink-0">kg</span>
             </label>
             <button
               type="button"
               disabled={restLocked}
-              className="h-9 rounded-[12px] bg-[#1B1E23] text-[22px] font-bold text-[#F4F5F7] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
-              onClick={() =>
-                setWeightKg((value) => {
-                  const nextValue = clampWorkoutWeightKg(value + 2.5);
-                  setWeightText(formatWorkoutWeightKg(nextValue));
-                  return nextValue;
-                })
-              }
+              className="flex h-9 items-center justify-center rounded-full bg-[#1B1F26] text-[20px] font-bold text-[#F4F5F7] active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
+              onClick={() => updateWeight(clampWorkoutWeightKg(weightKg + 2.5))}
               aria-label={TEXT.increaseWeight}
             >
               +
@@ -180,17 +197,20 @@ export function TodaySetControls({
           </div>
         </div>
 
-        <div className="rounded-[14px] border border-[#1F2329] bg-[#0A0B0D] p-1.5">
-          <p className="px-1 text-[12px] font-bold text-[#8B919B]">{TEXT.reps}</p>
-          <div className="mt-1 flex h-9 items-center justify-center rounded-[12px] bg-[#14161A] px-2 text-center text-[16px] font-black text-[#F4F5F7]">
-            <span className="min-w-0 whitespace-nowrap">
-              {reps || 0} {TEXT.repUnit}
+        <div className="flex flex-col justify-between rounded-[15px] border border-[#232730] bg-[#0D0F12] p-2">
+          <div className="flex items-center justify-between px-0.5 text-[11px] font-bold text-[#8B919B]">
+            <span>{TEXT.target}</span>
+            <span className="text-[10px] text-[#6B7280]">{setCount ? "set × lần" : "số lần"}</span>
+          </div>
+          <div className="mt-1.5 flex h-9 items-center justify-center rounded-[12px] bg-[#14171D] px-2 text-center text-[15px] font-black text-[#F4F5F7]">
+            <span className="min-w-0 whitespace-nowrap tabular-nums">
+              {setCount ? `${setCount} set × ${reps || 0} ${TEXT.repUnit}` : `${reps || 0} ${TEXT.repUnit}`}
             </span>
           </div>
         </div>
       </div>
 
-      <SubmitSetButton restLocked={restLocked} setNumber={setNumber} saving={isSaving} />
+      {!hideSubmitButton ? <SubmitSetButton formId={formId} restLocked={restLocked} setNumber={setNumber} saving={isSaving} /> : null}
       {optimisticDueAtMs && !onOptimisticSubmit ? (
         <InstantRestBar dueAtMs={optimisticDueAtMs} totalSeconds={isLastSet ? EXERCISE_REST_SECONDS : SET_REST_SECONDS} />
       ) : null}

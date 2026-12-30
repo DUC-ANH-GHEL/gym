@@ -75,7 +75,19 @@ export function dayLabel(dayOfWeek: number): string {
 }
 
 export function todayLabel(dayOfWeek: number, title: string): string {
-  return `${dayLabel(dayOfWeek)} - ${title}`;
+  const day = dayLabel(dayOfWeek);
+  const trimmed = title.trim();
+  if (!trimmed || trimmed.toLowerCase() === day.toLowerCase()) {
+    return day;
+  }
+
+  const normalizedDay = day.toLowerCase();
+  if (trimmed.toLowerCase().startsWith(normalizedDay)) {
+    const rest = trimmed.slice(day.length).replace(/^[\s\-·:]+/, "").trim();
+    return rest ? `${day} · ${rest}` : day;
+  }
+
+  return `${day} · ${trimmed}`;
 }
 
 export function getIsoWeekKeyFromDateKey(dateKey: string): string {

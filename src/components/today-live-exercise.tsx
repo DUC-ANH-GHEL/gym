@@ -1,18 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExerciseMediaPreview } from "@/components/exercise-media-preview";
 import { InstantRestBar } from "@/components/instant-rest-bar";
 import { TodayBusyButton } from "@/components/today-busy-button";
 import { TodayCompleteExercise } from "@/components/today-complete-exercise";
-import { TodayExerciseGuideSheet } from "@/components/today-exercise-guide-sheet";
-import { TodayExercisePicker, type TodayExercisePickerRow } from "@/components/today-exercise-picker";
 import { TodaySetControls } from "@/components/today-set-controls";
 import { getExerciseMedia } from "@/lib/exercise-media";
 import { todayOptimisticStore } from "@/lib/today-optimistic-store";
-import type { WorkoutNavigationResult } from "@/lib/workout-actions";
-import { buildLastSetHint, EXERCISE_REST_SECONDS, SET_REST_SECONDS } from "@/lib/workout-rest";
+import { EXERCISE_REST_SECONDS, SET_REST_SECONDS } from "@/lib/workout-rest";
 import { getNextSetToFill, getSetDisplayNumber, getSetEntryDefaults } from "@/lib/workout-today-flow";
 
 const TEXT = {
@@ -20,9 +17,6 @@ const TEXT = {
   noMuscleGroup: "Chưa có nhóm cơ",
   noImage: "Chưa có ảnh",
 };
-
-const SMALL_BUTTON_CLASS_NAME =
-  "inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-[#2A2F36] bg-[#14161A] px-3 text-[12px] font-bold leading-tight text-[#B6BBC4] active:scale-[0.98]";
 
 export type LiveSetLog = {
   id: string;
@@ -36,6 +30,7 @@ export type LiveSetLog = {
 
 export type LiveExercise = {
   id: string;
+  orderNumber?: number;
   name: string;
   muscleGroup: string | null;
   imageUrl: string | null;
@@ -66,11 +61,10 @@ export function TodayLiveExercise({
   completeAction,
   exercises,
   initialSelectedSetId,
-  pickerRows,
   restEnabled,
   saveAction,
   serverRestDueAtMs,
-  startAction,
+  totalExercises,
   workoutDayExerciseId,
 }: {
   busyAction?: (formData: FormData) => Promise<void>;
@@ -80,18 +74,19 @@ export function TodayLiveExercise({
   completeAction: (formData: FormData) => Promise<void>;
   exercises: LiveExercise[];
   initialSelectedSetId: string;
-  pickerRows: TodayExercisePickerRow[];
   restEnabled: boolean;
   saveAction: (formData: FormData) => Promise<void>;
   serverRestDueAtMs: number | null;
-  startAction: (formData: FormData) => Promise<WorkoutNavigationResult>;
+  totalExercises: number;
   workoutDayExerciseId?: string;
 }) {
   const router = useRouter();
+  const setFormId = useId();
   const [activeIndex, setActiveIndex] = useState(0);
   const [setsByExercise, setSetsByExercise] = useState(() => exercises.map((exercise) => exercise.setLogs));
   const [currentSetId, setCurrentSetId] = useState<string | null>(initialSelectedSetId);
   const [localRest, setLocalRest] = useState<{ dueAtMs: number; totalSeconds: number } | null>(null);
+  const [liveWeightKg, setLiveWeightKg] = useState<number | null>(null);
   const snapshotRef = useRef<Snapshot | null>(null);
 
   const exercise = exercises[activeIndex];
@@ -102,13 +97,14 @@ export function TodayLiveExercise({
   const isLastSet = completedCount + 1 >= sets.length;
   const defaults = current ? getSetEntryDefaults(current, sets, exercise.previousFinalSet) : { weightKg: null, reps: null };
   const restDueAtMs = Math.max(serverRestDueAtMs ?? 0, localRest?.dueAtMs ?? 0) || null;
-  const visibleSets = Math.min(sets.length, 8);
-  const lastHint = buildLastSetHint(exercise.previousFinalSet);
   const media = getExerciseMedia(exercise, "workout");
+  const completeWeightKg = liveWeightKg ?? defaults.weightKg;
 
   if (!current) {
     return null;
   }
+
+  const currentSetNumber = getSetDisplayNumber(sets, current);
 
   function startRest(totalSeconds: number) {
     if (restEnabled) {
@@ -121,6 +117,7 @@ export function TodayLiveExercise({
       return;
     }
 
+    setLiveWeightKg(null);
     setSetsByExercise(nextSets);
     setActiveIndex(activeIndex + 1);
     setCurrentSetId(getNextSetToFill(nextSets[activeIndex + 1])?.id ?? null);
@@ -189,9 +186,9 @@ export function TodayLiveExercise({
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] border border-[#1F2329] bg-[#14161A] ">
-      <div className="shrink-0 p-1.5 pb-0">
-        <div className="h-[clamp(150px,24svh,190px)] overflow-hidden rounded-[15px] border border-[#1F2329] bg-black [@media(min-height:760px)]:h-[clamp(190px,29svh,250px)] [@media(min-height:860px)]:h-[clamp(230px,32svh,310px)]">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-[#1F2329] bg-[#131519]">
+      <div className="shrink-0 p-2 pb-0">
+        <div className="relative h-[clamp(160px,26svh,210px)] overflow-hidden rounded-[16px] border border-[#232832] bg-black [@media(min-height:760px)]:h-[clamp(200px,31svh,265px)] [@media(min-height:860px)]:h-[clamp(240px,34svh,320px)]">
           <ExerciseMediaPreview
             key={exercise.id}
             media={media}
@@ -205,25 +202,33 @@ export function TodayLiveExercise({
             sizes="(max-width: 480px) 100vw, 480px"
             priority
           />
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full border border-white/10 bg-black/70 px-2.5 py-1 backdrop-blur-md">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#C8F31D]" />
+            <span className="text-[11px] font-extrabold text-[#F9FAFB]">
+              {exercise.orderNumber && totalExercises > 0 ? `Bài ${exercise.orderNumber}/${totalExercises} · ` : ""}
+              {TEXT.active}
+            </span>
+          </div>
+          {canDeferBusy && busyAction && activeIndex === 0 ? (
+            <div className="absolute right-2.5 top-2.5">
+              <TodayBusyButton
+                action={busyAction}
+                exerciseLogId={exercise.id}
+                workoutDayExerciseId={workoutDayExerciseId}
+                busyIds={busyIds}
+                className="inline-flex min-h-[30px] shrink-0 items-center justify-center rounded-full border border-[#F59E0B]/45 bg-[#2A1F08]/85 px-2.5 text-[11px] font-black text-[#FDE68A] backdrop-blur-md active:scale-[0.97]"
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-1.5">
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-black leading-4 text-[#C8F31D]">{TEXT.active}</p>
-            <h2 className="break-words text-[20px] font-black leading-[1.02] text-[#F9FAFB]">{exercise.name}</h2>
-            <p className="break-words text-[13px] font-semibold leading-4 text-[#D1D5DB]">{exercise.muscleGroup || TEXT.noMuscleGroup}</p>
-            {lastHint ? <p className="mt-0.5 break-words text-[12px] font-black leading-4 text-[#C8F31D]">{lastHint}</p> : null}
-          </div>
-          {canDeferBusy && busyAction && activeIndex === 0 ? (
-            <TodayBusyButton
-              action={busyAction}
-              exerciseLogId={exercise.id}
-              workoutDayExerciseId={workoutDayExerciseId}
-              busyIds={busyIds}
-            />
-          ) : null}
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-3 pb-[92px] pt-2.5">
+        <div className="min-w-0">
+          <h2 className="break-words text-[20px] font-black leading-[1.1] text-[#F9FAFB]">{exercise.name}</h2>
+          <p className="mt-0.5 break-words text-[13px] font-semibold leading-4 text-[#9CA3AF]">
+            {exercise.muscleGroup || TEXT.noMuscleGroup}
+          </p>
         </div>
 
         {busyReason && activeIndex === 0 ? (
@@ -234,64 +239,37 @@ export function TodayLiveExercise({
 
         <TodaySetControls
           key={current.id}
+          formId={setFormId}
+          hideSubmitButton
+          setCount={sets.length}
           setLogId={current.id}
-          setNumber={getSetDisplayNumber(sets, current)}
+          setNumber={currentSetNumber}
           defaultWeightKg={defaults.weightKg}
           defaultReps={defaults.reps}
           restDueAtMs={restDueAtMs}
           isLastSet={isLastSet}
           action={saveAction}
           onOptimisticSubmit={handleSetSubmit}
+          onWeightChange={setLiveWeightKg}
           onFailed={handleFailed}
         />
+      </div>
+
+      {/* Single full-width primary CTA in the thumb zone */}
+      <div className="fixed bottom-[calc(64px+env(safe-area-inset-bottom))] left-1/2 z-30 w-[calc(100%-24px)] max-w-[456px] -translate-x-1/2">
         <TodayCompleteExercise
           key={`${exercise.id}-${current.id}`}
           action={completeAction}
-          defaultWeightKg={defaults.weightKg}
+          defaultWeightKg={completeWeightKg}
           exerciseLogId={exercise.id}
           restDueAtMs={restDueAtMs}
+          triggerClassName="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[16px] bg-[#C8F31D] px-4 text-[18px] font-black text-[#0A0B0D] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#2A2F36] disabled:text-[#8B919B] disabled:active:scale-100"
+          triggerLabel="Xong cả bài"
           onOptimisticSubmit={handleCompleteSubmit}
           onFailed={handleFailed}
         />
-        <div className="pb-[92px]">
-          <div className="flex items-center gap-1.5">
-            <span className="mr-0.5 text-[12px] font-bold text-[#8B919B]">Set</span>
-            {Array.from({ length: visibleSets }, (_, index) => {
-              const done = index < completedCount;
-              const isCurrent = index === completedCount;
-
-              return (
-                <span
-                  key={index}
-                  className={`flex h-7 min-w-[28px] items-center justify-center rounded-full border px-2 text-[12px] font-black ${
-                    done
-                      ? "border-[#C8F31D] bg-[#C8F31D] text-[#0A0B0D]"
-                      : isCurrent
-                        ? "border-[#C8F31D] text-[#C8F31D]"
-                        : "border-[#2A2F36] text-[#8B919B]"
-                  }`}
-                >
-                  {index + 1}
-                </span>
-              );
-            })}
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              <TodayExerciseGuideSheet
-                exerciseName={exercise.name}
-                muscleGroup={exercise.muscleGroup}
-                note={exercise.note}
-                triggerClassName={SMALL_BUTTON_CLASS_NAME}
-              />
-              <TodayExercisePicker
-                action={startAction}
-                restDueAtMs={restDueAtMs}
-                rows={pickerRows}
-                triggerClassName={SMALL_BUTTON_CLASS_NAME}
-              />
-            </div>
-          </div>
-        </div>
       </div>
+
       {localRest ? <InstantRestBar dueAtMs={localRest.dueAtMs} totalSeconds={localRest.totalSeconds} /> : null}
     </section>
   );

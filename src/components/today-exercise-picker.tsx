@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ExerciseMediaPreview } from "@/components/exercise-media-preview";
 import { TodayExerciseAction } from "@/components/today-exercise-action";
 import { getExerciseMedia } from "@/lib/exercise-media";
@@ -16,7 +16,7 @@ const TEXT = {
   image: "Ảnh",
   noMuscleGroup: "Chưa có nhóm cơ",
   open: "Đổi bài",
-  title: "Đổi bài hôm nay",
+  title: "Các bài hôm nay",
   close: "Đóng",
 };
 
@@ -63,11 +63,15 @@ export function TodayExercisePicker({
   action,
   restDueAtMs,
   rows,
+  subtitle,
+  trigger,
   triggerClassName,
 }: {
   action: (formData: FormData) => Promise<WorkoutNavigationResult>;
   restDueAtMs: number | null;
   rows: TodayExercisePickerRow[];
+  subtitle?: string;
+  trigger?: ReactNode;
   triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -83,7 +87,7 @@ export function TodayExercisePicker({
         }
         onClick={() => setOpen(true)}
       >
-        {TEXT.open}
+        {trigger ?? TEXT.open}
       </button>
 
       {open ? (
@@ -99,9 +103,12 @@ export function TodayExercisePicker({
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#1F2329] px-4 py-3">
-              <h2 id={titleId} className="min-w-0 flex-1 break-words text-[19px] font-black text-[#F4F5F7]">
-                {TEXT.title}
-              </h2>
+              <div className="min-w-0 flex-1">
+                <h2 id={titleId} className="break-words text-[19px] font-black text-[#F4F5F7]">
+                  {TEXT.title}
+                </h2>
+                {subtitle ? <p className="mt-0.5 text-[12px] font-semibold text-[#8B919B]">{subtitle}</p> : null}
+              </div>
               <button
                 type="button"
                 className="min-h-[42px] shrink-0 rounded-full border border-[#2A2F36] bg-[#14161A] px-4 text-[14px] font-black text-[#F4F5F7]"

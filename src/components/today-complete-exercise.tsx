@@ -29,6 +29,8 @@ export function TodayCompleteExercise({
   defaultWeightKg,
   exerciseLogId,
   restDueAtMs,
+  triggerClassName,
+  triggerLabel,
   onOptimisticSubmit,
   onFailed,
 }: {
@@ -36,6 +38,8 @@ export function TodayCompleteExercise({
   defaultWeightKg: number | null;
   exerciseLogId: string;
   restDueAtMs: number | null;
+  triggerClassName?: string;
+  triggerLabel?: string;
   onOptimisticSubmit?: (values: { weightKg: number }) => void;
   onFailed?: () => void;
 }) {
@@ -48,6 +52,13 @@ export function TodayCompleteExercise({
   const [now, setNow] = useState(() => Date.now());
   const [optimisticDueAtMs, setOptimisticDueAtMs] = useState<number | null>(null);
   const restLocked = Math.max(restDueAtMs ?? 0, optimisticDueAtMs ?? 0) > now;
+
+  function openModal() {
+    const syncedWeight = clampWorkoutWeightKg(defaultWeightKg ?? 0);
+    setWeightKg(syncedWeight);
+    setWeightText(formatWorkoutWeightKg(syncedWeight));
+    setOpen(true);
+  }
 
   useEffect(() => {
     if (!restLocked) {
@@ -101,11 +112,14 @@ export function TodayCompleteExercise({
       <button
         type="button"
         disabled={restLocked}
-        onClick={() => setOpen(true)}
-        className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-[14px] border-2 border-[#C8F31D] bg-[#C8F31D]/10 px-4 py-2 text-[16px] font-black text-[#C8F31D] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:border-[#2A2F36] disabled:bg-[#14161A] disabled:text-[#8B919B] disabled:active:scale-100"
+        onClick={openModal}
+        className={
+          triggerClassName ??
+          "flex min-h-[50px] w-full items-center justify-center gap-2 rounded-[14px] border-2 border-[#C8F31D] bg-[#C8F31D]/10 px-4 py-2 text-[16px] font-black text-[#C8F31D] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:border-[#2A2F36] disabled:bg-[#14161A] disabled:text-[#8B919B] disabled:active:scale-100"
+        }
       >
         <span aria-hidden="true">✓</span>
-        {TEXT.open}
+        {restLocked ? "Đang nghỉ" : (triggerLabel ?? TEXT.open)}
       </button>
 
       {optimisticDueAtMs && !onOptimisticSubmit ? <InstantRestBar dueAtMs={optimisticDueAtMs} totalSeconds={EXERCISE_REST_SECONDS} /> : null}
