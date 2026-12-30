@@ -136,7 +136,11 @@ export function TodayLiveExercise({
     }
 
     remember();
-    todayOptimisticStore.add(1);
+    todayOptimisticStore.add(1, {
+      exerciseId: exercise.id,
+      completedExercise: isLastSet,
+      nextExerciseId: isLastSet ? (nextExercise?.id ?? null) : undefined,
+    });
     startRest(isLastSet ? EXERCISE_REST_SECONDS : SET_REST_SECONDS);
 
     const nextSets = setsByExercise.map((exerciseSets, index) =>
@@ -158,7 +162,11 @@ export function TodayLiveExercise({
 
   function handleCompleteSubmit({ weightKg }: { weightKg: number }) {
     remember();
-    todayOptimisticStore.add(sets.length - completedCount);
+    todayOptimisticStore.add(sets.length - completedCount, {
+      exerciseId: exercise.id,
+      completedExercise: true,
+      nextExerciseId: nextExercise?.id ?? null,
+    });
     startRest(EXERCISE_REST_SECONDS);
     moveToNextExercise(
       setsByExercise.map((exerciseSets, index) => (index === activeIndex ? completeSets(exerciseSets, weightKg) : exerciseSets)),

@@ -11,7 +11,7 @@ import { TodayExerciseGuideSheet } from "@/components/today-exercise-guide-sheet
 import { TodayExerciseAction } from "@/components/today-exercise-action";
 import { TodayBusyButton } from "@/components/today-busy-button";
 import { TodayExerciseReviewSheet, type TodayExerciseReview } from "@/components/today-exercise-review-sheet";
-import { LiveSegmentedProgress, LiveSetCount } from "@/components/today-live-progress";
+import { LiveExerciseProgressBar, LiveWorkoutStats, type ProgressExerciseItem } from "@/components/today-live-progress";
 import { TodayLiveExercise, type LiveExercise, type LiveSetLog } from "@/components/today-live-exercise";
 import { TodayRestScreen } from "@/components/today-rest-screen";
 import { WorkoutRestTimer } from "@/components/workout-rest-timer";
@@ -180,12 +180,16 @@ function StartExerciseButton({ restLock, row, wide = false }: { restLock: RestLo
 }
 
 function ProgressStrip({
+  activeExerciseId,
   completedSets,
+  exercises,
   restLock,
   totalSets,
   todayLogId,
 }: {
+  activeExerciseId: string | null;
   completedSets: number;
+  exercises: ProgressExerciseItem[];
   restLock: RestLock | null;
   totalSets: number;
   todayLogId: string | null;
@@ -194,7 +198,14 @@ function ProgressStrip({
 
   return (
     <div className="space-y-2">
-      {totalSets > 0 ? <LiveSegmentedProgress completed={completedSets} total={totalSets} /> : null}
+      {exercises.length > 0 ? (
+        <LiveExerciseProgressBar
+          activeExerciseId={activeExerciseId}
+          completedSets={completedSets}
+          exercises={exercises}
+          totalSets={totalSets}
+        />
+      ) : null}
       {restLock ? (
         <div className="flex items-center justify-between rounded-[14px] border border-[#1F2329] bg-[#14161A] px-3 py-2">
           <p className="text-[13px] font-black text-[#C8F31D]">{TEXT.resting}</p>
@@ -636,7 +647,8 @@ async function getTodayPageData(params: SearchParams) {
 
   const totalSets = rows.reduce((sum, row) => sum + row.setCount, 0);
   const completedSets = rows.reduce((sum, row) => sum + row.completedSets, 0);
-  const unfinishedCount = rows.filter((row) => !row.isCompleted).length;
+  const completedExercises = rows.filter((row) => row.isCompleted).length;
+  const unfinishedCount = rows.length - completedExercises;
   const activeRow = getCurrentExerciseRow(rows, params.exercise);
   const canDeferBusy = Boolean(activeRow && !activeRow.isCompleted && unfinishedCount > 1);
   const activeExerciseId = params.exercise ?? activeRow?.exerciseLogId ?? null;
@@ -723,6 +735,7 @@ async function getTodayPageData(params: SearchParams) {
     activeExerciseWithHistory,
     activeRow,
     canDeferBusy,
+    completedExercises,
     completedSets,
     displayName,
     gymFeeDue,
@@ -747,6 +760,7 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
     activeExerciseWithHistory,
     activeRow,
     canDeferBusy,
+    completedExercises,
     completedSets,
     displayName,
     gymFeeDue,
@@ -764,23 +778,41 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
     workoutDay,
   } = await getTodayPageData(params);
 
+  const progressExercises: ProgressExerciseItem[] = rows.map((row) => ({
+    id: row.exerciseLogId ?? row.workoutDayExerciseId,
+    name: row.name,
+    completedSets: row.completedSets,
+    setCount: row.setCount,
+    isCompleted: row.isCompleted,
+  }));
+  const activeProgressExerciseId = activeRow ? (activeRow.exerciseLogId ?? activeRow.workoutDayExerciseId) : null;
+
   return (
     <AppShell todayFit>
       <div className="shrink-0 space-y-2">
-        <div className="flex min-w-0 items-end justify-between gap-3">
+        <div className="flex min-w-0 items-center justify-between gap-2.5">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[12px] font-semibold leading-4 text-[#8B919B]">{pageTitle}</p>
-            <h1 className="text-[22px] font-black leading-[1.1] text-[#F4F5F7]">{TEXT.today}</h1>
+            <h1 className="text-[22px] font-black leading-[1.15] text-[#F4F5F7]">{TEXT.today}</h1>
           </div>
-          <div className="shrink-0 text-right">
-            <p className="text-[24px] font-black leading-none tabular-nums text-[#F4F5F7]">
-              <LiveSetCount completed={completedSets} total={totalSets} />
-            </p>
-            <p className="mt-0.5 text-[11px] font-bold text-[#8B919B]">set</p>
-          </div>
+          {rows.length > 0 ? (
+            <LiveWorkoutStats
+              completedExercises={completedExercises}
+              totalExercises={rows.length}
+              completedSets={completedSets}
+              totalSets={totalSets}
+            />
+          ) : null}
         </div>
 
-        <ProgressStrip completedSets={completedSets} restLock={activeRow ? null : restLock} totalSets={totalSets} todayLogId={todayLogId} />
+        <ProgressStrip
+          activeExerciseId={activeProgressExerciseId}
+          completedSets={completedSets}
+          exercises={progressExercises}
+          restLock={activeRow ? null : restLock}
+          totalSets={totalSets}
+          todayLogId={todayLogId}
+        />
       </div>
 
       {gymFeeDue ? (
